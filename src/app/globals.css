@@ -1,0 +1,6 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import './base.css';
+@import './shell.css';
+@import './dashboard.css';
+@import './responsive.css';

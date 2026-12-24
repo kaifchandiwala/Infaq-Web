@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test'
+
+test('signed-out entry, validation and password visibility', async ({ page }) => {
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/login$/)
+  const mobile = page.getByLabel('Mobile number')
+  const password = page.getByLabel('Password', { exact: true })
+  await mobile.fill('123')
+  await password.fill('example')
+  await expect(password).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(mobile).toHaveAttribute('aria-invalid', 'true')
+  await expect(mobile).toBeFocused()
+  await mobile.fill('+91 98765 43210')
+  await expect(mobile).toHaveValue('9876543210')
+  await expect(page.locator('#mobile-error')).toHaveCount(0)
+})
+test('sample dashboard and staff entry stay separate', async ({ page }) => {
+  await page.goto('/login')
+  await page.getByRole('link', { name: 'View sample dashboard' }).click()
+  await expect(page.getByText('Sample data')).toBeVisible()
+  await page.getByLabel('Account menu').click()
+  await page.getByRole('dialog').getByText('Staff sign in').click()
+  await expect(page).toHaveURL(/\/login$/)
+  await expect(page.getByLabel('Mobile number')).toHaveValue('')
+})
+test('known access states and responsive layout', async ({ page }) => {
+  await page.goto('/login?reason=forbidden')
+  await expect(page.locator('.login-notice')).toContainText('does not have Dashboard access')
+  for (const width of [320, 390, 768, 820, 1024, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.locator('.login-submit')).toBeInViewport()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+  }
+  await page.goto('/login?reason=random')
+  await expect(page.locator('.login-notice')).toHaveCount(0)
+})
