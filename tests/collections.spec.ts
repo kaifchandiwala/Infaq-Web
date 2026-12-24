@@ -27,7 +27,32 @@ test('monthly box counting, pending tab and no whatsapp buttons in preview mode'
   await expect(page.getByRole('status').first()).toContainText('₹450')
   await expect(page.getByRole('button', { name: /WhatsApp/i })).toHaveCount(0)
 
-  // Sidebar Pending Collections navigation
-  await page.locator('aside').getByLabel('Pending Collections', { exact: true }).click()
-  await expect(page).toHaveURL(/\/collections\?view=pending&preview=1$/)
+  // Mark a box closed: it stays in Pending boxes for a revisit, and can be counted later
+  await page.getByRole('button', { name: /Pending boxes/i }).click()
+  const closeRow = page.locator('.gallas-directory tbody tr').first()
+  const closeCode = (await closeRow.locator('th').textContent())!
+  await closeRow.getByRole('button', { name: 'Enter Amount' }).click()
+  await page.getByRole('button', { name: 'Mark closed' }).click()
+  await expect(page.getByRole('status').first()).toContainText('Saved Box ' + closeCode)
+  await expect(page.getByRole('status').first()).toContainText('closed, visit again')
+  const closedRow = page.locator('.gallas-directory tbody tr', { has: page.getByRole('rowheader', { name: closeCode, exact: true }) })
+  await expect(closedRow).toContainText('Closed – revisit')
+  await closedRow.getByRole('button', { name: 'Enter Amount' }).click()
+  await page.getByRole('button', { name: 'Mark closed' }).click()
+  await expect(page.getByRole('status').first()).toContainText('already marked closed')
+  await page.getByLabel('Sadka (₹)').fill('120')
+  await page.getByRole('button', { name: 'Save entry' }).click()
+  await expect(page.getByRole('status').first()).toContainText('₹120')
+  await expect(page.getByRole('rowheader', { name: closeCode, exact: true })).toHaveCount(0)
+
+  // Search inside the pending boxes tab
+  const pendingRows = page.locator('.gallas-directory tbody tr')
+  const before = await pendingRows.count()
+  const first = (await pendingRows.first().locator('th').textContent())!
+  await page.getByLabel('Search pending boxes').fill(first)
+  await expect(pendingRows.first().locator('th')).toHaveText(first)
+  expect(await pendingRows.count()).toBeLessThan(before)
+  await page.getByLabel('Search pending boxes').fill('no such box')
+  await expect(page.getByText('No pending boxes match')).toBeVisible()
+  await expect(page.locator('aside').getByLabel('Pending Collections', { exact: true })).toHaveCount(0)
 })

@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Power, PowerOff } from 'lucide-react'
 import type { Change } from './donor-change'
 import { useState, Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -10,7 +10,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  UserRound,
 } from 'lucide-react'
 import { initials } from '@/lib/format'
 import { languages, joined, formatMobile, type Donor, type Summary, type Sample } from './model'
@@ -46,11 +45,6 @@ function Address({
         <span>
           <MapPin size={13} />
           {box.area}
-        </span>
-        <span>
-          <UserRound size={13} />
-          <span className="sr-only">Collector</span>
-          {box.collectorName ?? 'Unassigned'}
         </span>
       </div>
       <button aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -245,15 +239,25 @@ export function DonorRows({
                     >
                       <Pencil size={15} />
                     </button>
-                    <button
-                      className="icon-btn donor-delete"
-                      title="Delete donor"
-                      disabled={d.status === 'INACTIVE'}
-                      aria-label={'Delete ' + d.name}
-                      onClick={() => manage({ mode: 'delete', donor: d })}
-                    >
-                      <Trash2 size={15} />
-                    </button>
+                    {d.status === 'ACTIVE' ? (
+                      <button
+                        className="icon-btn donor-delete"
+                        title="Deactivate donor"
+                        aria-label={'Deactivate ' + d.name}
+                        onClick={() => manage({ mode: 'deactivate', donor: d })}
+                      >
+                        <PowerOff size={15} />
+                      </button>
+                    ) : (
+                      <button
+                        className="icon-btn donor-activate"
+                        title="Activate donor"
+                        aria-label={'Activate ' + d.name}
+                        onClick={() => manage({ mode: 'activate', donor: d })}
+                      >
+                        <Power size={15} />
+                      </button>
+                    )}
                     <button
                       aria-expanded={open}
                       aria-label={(open ? 'Collapse ' : 'Expand ') + d.name}

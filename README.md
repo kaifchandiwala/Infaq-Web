@@ -21,7 +21,7 @@ Run `npm run dev:lan` instead of the loopback command to serve port 3010 on all 
 
 Use the month control to compare December and November 2026. Change the chart to 6 months, 12 months, year to date or a custom range up to 12 months. The three presets use the last 12 months already loaded. Custom periods outside that window request a separate report. Month and filter changes keep the page visible. Charts respect reduced motion. Click a collector to review submitted, verified and outstanding cash. Search focuses on Dashboard metrics, funds and collectors. The bell opens operational alerts. View All expands the current results. The theme switch applies to the current view. The rail collapses on desktop and becomes a drawer on smaller screens.
 
-Admin and Head use the organization view. Four summary cards, monthly progress, trends, fund totals and collector reconciliation cover the organization. The sidebar shows pending Gallas, pending handovers and open complaints. Collector-only users get their own visits and cash summary. Server functions verify identity before loading scoped data. Tokens stay in HTTP-only cookies. Request logging of server function arguments is disabled. API contracts, metric definitions and limitations are recorded in API_INTEGRATION_MATRIX.md and BACKEND_GAPS.md.
+Admin and Head use the organization view. Four summary cards, monthly progress, trends, fund totals and collector reconciliation cover the organization. The sidebar shows the pending Gallas count on Collections. Collector-only users get their own visits and the collections they recorded. Server functions verify identity before loading scoped data. Tokens stay in HTTP-only cookies. Request logging of server function arguments is disabled. API contracts, metric definitions and limitations are recorded in API_INTEGRATION_MATRIX.md and BACKEND_GAPS.md.
 
 ## Review Donors
 
@@ -33,5 +33,5 @@ Use the sidebar or Dashboard shortcut. Search across records by name, primary or
 
 - `npm run typecheck`, `npm run lint`, `npm run build`
 - `npx playwright install chromium` if Chromium is not present, then `npm run test:e2e`. Preview checks use the local development server on port 3010.
-- Integration tests use a local frontend with a disposable backend. Supply TEST_ADMIN_MOBILE and TEST_ADMIN_PASSWORD, and equivalent TEST_HEAD_* and TEST_COLLECTOR_* variables only in the test process. Tests for accounts without supplied credentials skip. No credentials are embedded in the tests.
+- Integration tests use a local frontend with a disposable backend. Supply TEST_ADMIN_MOBILE and TEST_ADMIN_PASSWORD, and equivalent TEST_HEAD_* and TEST_COLLECTOR_* variables only in the test process. Tests for accounts without supplied credentials skip. No credentials are embedded in the tests. tests/workspace.spec.ts also needs the Admin and Collector variables for its role-based access checks.
 - ADMIN_IMPLEMENTATION_PLAN.md lists the full page sequence. IMPLEMENTATION_PROGRESS.md records the approval boundary.

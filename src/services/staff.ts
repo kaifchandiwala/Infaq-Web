@@ -78,14 +78,17 @@ export async function session() {
     schema.parse((await client.post(path, body)).data)
   const patch = async <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     schema.parse((await client.patch(path, body)).data)
+  const remove = async (path: string) => {
+    await client.delete(path)
+  }
   // Check identity before launching parallel reads so only one request rotates tokens.
   const jwt = jar.get(access)?.value
   authorize(jwt ?? (await save(await rotate(token))))
   try {
-    return { user: await read('me', staff), read, post, patch }
+    return { user: await read('me', staff), read, post, patch, remove }
   } catch (e) {
     if (status(e) !== 401) throw e
     authorize(await save(await rotate(token)))
-    return { user: await read('me', staff), read, post, patch }
+    return { user: await read('me', staff), read, post, patch, remove }
   }
 }

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Read, status } from '@/services/staff'
-import { shift } from '@/lib/format'
+import { currentMonth, shift } from '@/lib/format'
 import { months, type Staff, type Dashboard, type Personal } from './model'
 
 const n = z.number().int().nonnegative()
@@ -59,12 +59,15 @@ export async function loadTrend(read: Read, from: string, to: string) {
 }
 
 export async function loadOverview(read: Read, month: string): Promise<Dashboard> {
-  const [d, trend, types, balances] = await Promise.all([
+  const now = currentMonth()
+  const [d, trend, types, balances, today] = await Promise.all([
     read('dashboard', overview, { month }),
     loadTrend(read, shift(month, -11), month),
     optional(read('fund-types', fundTypes)),
     optional(read('handovers', cash, { month })),
+    month === now ? null : read('dashboard', overview, { month: now }),
   ])
+  if (d.month !== month || (today && today.month !== now)) throw Error('Unexpected period')
   if (d.month !== month || (balances && balances.month !== month)) throw Error('Unexpected period')
   const names = new Map(types?.items.map((item) => [item.code, item.labels.en]))
   const collectors =
@@ -79,6 +82,7 @@ export async function loadOverview(read: Read, month: string): Promise<Dashboard
   return {
     counts: d.counts,
     total: d.totalAmount,
+    currentCash: today ? today.totalAmount : d.totalAmount,
     verified: d.verifiedCash,
     issues: d.openIssues,
     outstanding: collectors?.reduce((sum, c) => sum + c.outstanding, 0) ?? null,

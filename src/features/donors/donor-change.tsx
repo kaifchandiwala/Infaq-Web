@@ -1,9 +1,9 @@
 ﻿import { useRef, useState, type FormEvent } from 'react'
 import { Modal } from '@/components/ui/dialog'
 import { languages, registration, type Donor, formatMobile } from './model'
-import { updateDonor, deactivateDonor } from './actions'
+import { updateDonor, deactivateDonor, reactivateDonor } from './actions'
 
-export type Change = { mode: 'edit' | 'delete'; donor: Donor }
+export type Change = { mode: 'edit' | 'deactivate' | 'activate'; donor: Donor }
 type Props = {
   change: Change
   preview: boolean
@@ -13,7 +13,8 @@ type Props = {
 }
 export function DonorChange({ change: { mode, donor }, preview, actor, close, saved }: Props) {
   const edit = mode === 'edit'
-  const blocked = !edit && donor.activeGallas > 0
+  const activate = mode === 'activate'
+  const blocked = mode === 'deactivate' && donor.activeGallas > 0
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -46,10 +47,10 @@ export function DonorChange({ change: { mode, donor }, preview, actor, close, sa
         else setError(result.message)
       } else {
         if (preview) {
-          saved({ ...donor, status: 'INACTIVE' })
+          saved({ ...donor, status: activate ? 'ACTIVE' : 'INACTIVE' })
           return
         }
-        const result = await deactivateDonor(donor.id, actor)
+        const result = activate ? await reactivateDonor(donor.id, actor) : await deactivateDonor(donor.id, actor)
         if (result.ok) saved(result.data)
         else setError(result.message)
       }
@@ -63,7 +64,7 @@ export function DonorChange({ change: { mode, donor }, preview, actor, close, sa
   return (
     <Modal
       className="donor-change"
-      title={edit ? 'Edit donor' : 'Delete donor'}
+      title={edit ? 'Edit donor' : activate ? 'Activate donor' : 'Deactivate donor'}
       description={donor.name + ' · ' + formatMobile(donor.mobile)}
       close={() => {
         if (!pending.current) close()
@@ -98,9 +99,11 @@ export function DonorChange({ change: { mode, donor }, preview, actor, close, sa
           </fieldset>
         ) : (
           <p>
-            {blocked
-              ? 'Transfer or retire this donor’s active Gallas before deleting the account.'
-              : 'This will deactivate the account and end the donor’s sessions. Their collection history stays available.'}
+            {activate
+              ? 'This will make the donor active again so new Gallas can be assigned to them.'
+              : blocked
+                ? 'Transfer or retire this donor’s active Gallas before deactivating the account.'
+                : 'This will deactivate the account and end the donor’s sessions. Their collection history stays available, and you can activate them again later.'}
           </p>
         )}
         {error && <p role="alert">{error}</p>}
@@ -109,8 +112,8 @@ export function DonorChange({ change: { mode, donor }, preview, actor, close, sa
             {blocked ? 'Close' : 'Cancel'}
           </button>
           {!blocked && (
-            <button disabled={busy} className={edit ? 'solid' : 'solid danger'}>
-              {busy ? 'Saving…' : edit ? 'Save changes' : 'Delete donor'}
+            <button disabled={busy} className={edit || activate ? 'solid' : 'solid danger'}>
+              {busy ? 'Saving…' : edit ? 'Save changes' : activate ? 'Activate donor' : 'Deactivate donor'}
             </button>
           )}
         </footer>

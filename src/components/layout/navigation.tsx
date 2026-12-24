@@ -3,33 +3,32 @@ import {
   House,
   Users,
   ClipboardCheck,
-  ClipboardClock,
-  HandCoins,
   PanelLeftClose,
   PanelLeftOpen,
   UserRound,
   LogOut,
+  ShieldCheck,
   type LucideIcon,
 } from 'lucide-react'
-import { supervisor, type Dashboard, type Staff } from '@/features/dashboard/model'
+import type { Dashboard, Staff } from '@/features/dashboard/model'
 import { Hint } from '@/components/ui/dialog'
-type Entry = [string, LucideIcon, ('staff' | 'admin')?]
+import { canAccess, pages, type PageName } from '@/lib/routes'
+type Entry = [PageName | 'Logout', LucideIcon]
 const groups: [string, Entry[]][] = [
-  ['Overview', [['Dashboard', House, 'staff']]],
+  ['Overview', [['Dashboard', House]]],
   [
     'Management',
     [
       ['Donors', Users],
-      ['Collections', ClipboardCheck, 'staff'],
-      ['Pending Collections', ClipboardClock, 'staff'],
-      ['Cash Handovers', HandCoins, 'staff'],
+      ['Collections', ClipboardCheck],
     ],
   ],
+  ['Administration', [['Team', ShieldCheck]]],
   [
     'Account',
     [
-      ['My Profile', UserRound, 'staff'],
-      ['Logout', LogOut, 'staff'],
+      ['My Profile', UserRound],
+      ['Logout', LogOut],
     ],
   ],
 ]
@@ -39,7 +38,6 @@ export function Sidebar({
   small,
   drawer,
   toggle,
-  account,
   logout,
   navigate,
   current,
@@ -50,17 +48,13 @@ export function Sidebar({
   small: boolean
   drawer: boolean
   toggle: () => void
-  account: () => void
   logout: () => void
-  navigate: (
-    page: 'Dashboard' | 'Donors' | 'Collections' | 'Pending Collections',
-  ) => void
-  current: 'Dashboard' | 'Donors' | 'Collections'
+  navigate: (page: PageName) => void
+  current: PageName
   preview: boolean
 }) {
   const badges: Record<string, number | undefined> = {
-    'Pending Collections': data?.counts.pending,
-    'Cash Handovers': data?.unverified ?? undefined,
+    Collections: data?.counts.pending,
   }
   return (
     <div className="navigation">
@@ -79,31 +73,20 @@ export function Sidebar({
       </div>
       <nav aria-label="Main navigation">
         {groups.map(([title, entries]) => {
-          const visible = entries.filter(([, , role]) =>
-            role === 'admin' ? user.roles.admin : role === 'staff' || supervisor(user),
+          const visible = entries.filter(
+            ([name]) => name === 'Logout' || canAccess(user, pages[name].access),
           )
           return visible.length ? (
             <section key={title}>
               {!small && <h2>{title}</h2>}
               {visible.map(([name, Icon]) => {
-                const action =
-                  name === 'Dashboard' ||
-                  name === 'Donors' ||
-                  name === 'Collections' ||
-                  name === 'Pending Collections'
-                    ? () => navigate(name)
-                    : name === 'My Profile'
-                      ? account
-                      : name === 'Logout'
-                        ? logout
-                        : undefined
+                const action = name === 'Logout' ? logout : () => navigate(name)
                 const label = preview && name === 'Logout' ? 'Staff sign in' : name
                 return (
-                  <Hint key={name} label={action ? label : label + ' · Coming soon'}>
+                  <Hint key={name} label={label}>
                     <button
                       aria-label={label}
                       aria-current={name === current ? 'page' : undefined}
-                      aria-disabled={!action}
                       onClick={action}
                       className="nav-item"
                     >

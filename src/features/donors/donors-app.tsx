@@ -12,6 +12,7 @@ import {
   Users,
   RefreshCw,
   SearchX,
+  PackagePlus,
 } from 'lucide-react'
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
@@ -94,11 +95,25 @@ function exportPage(rows: Donor[], page: number) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-type Props = { sample: Sample | null; add: boolean }
-export function DonorsApp({ sample: initial, add }: Props) {
+type Props = { sample: Sample | null; add: boolean; galla?: boolean }
+export function DonorsApp({ sample: initial, add, galla = false }: Props) {
   const [sample, setSample] = useState(initial)
   const [change, setChange] = useState<Change | null>(null)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(
+    galla
+      ? 'To add a Galla, search for the donor, open their row and press + Add Galla. For a new donor, use Add Donor: the form includes their Gallas.'
+      : '',
+  )
+  useEffect(() => {
+    if (galla) window.history.replaceState(null, '', initial ? '/donors?preview=1' : '/donors')
+  }, [galla, initial])
+  const searchFocused = useRef(false)
+  useEffect(() => {
+    // The search box appears only after the first load, so focus it once it exists.
+    if (!galla || searchFocused.current || !searchInput.current) return
+    searchInput.current.focus()
+    searchFocused.current = true
+  })
   const [creating, setCreating] = useState(add)
   const [createdBoxes, setCreatedBoxes] = useState<Box[]>([])
   const [assignment, setAssignment] = useState<{ donor: Donor; number?: string } | null>(null)
@@ -387,7 +402,7 @@ export function DonorsApp({ sample: initial, add }: Props) {
             setNotice(
               change.mode === 'edit'
                 ? 'Saved changes to ' + updated.name + '.'
-                : updated.name + ' is now inactive.',
+                : updated.name + (updated.status === 'ACTIVE' ? ' is active again.' : ' is now inactive.'),
             )
             setChange(null)
             setHistory([])
@@ -398,7 +413,14 @@ export function DonorsApp({ sample: initial, add }: Props) {
       {assignment && (
         <Modal
           className="add-donor-modal"
-          title="Add Galla"
+          title={
+            <>
+              <span>
+                <PackagePlus size={22} />
+              </span>
+              Add Galla
+            </>
+          }
           description={assignment.donor.name}
           close={() => {
             if (!assignBusy) setAssignment(null)

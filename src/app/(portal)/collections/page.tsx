@@ -4,7 +4,6 @@ import { currentMonth } from '@/lib/format'
 import { previewEnabled } from '@/features/auth/preview'
 import { sampleDirectory } from '@/features/donors/preview'
 import { Register } from './register'
-import './boxes.css'
 
 export const metadata = { title: 'Collections | Ikhlas E Khidmat Charitable' }
 

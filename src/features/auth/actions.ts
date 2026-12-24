@@ -1,5 +1,6 @@
 'use server'
 import axios from 'axios'
+import { returnPaths } from '@/lib/routes'
 import { redirect, RedirectType } from 'next/navigation'
 import { z } from 'zod'
 import { authenticate, revoke, status } from '@/services/staff'
@@ -45,7 +46,7 @@ export async function signIn(_previous: string, form: FormData): Promise<string>
   }
   const next = form.get('next')
   redirect(
-    next === '/donors' || next === '/collections' ? next : '/',
+    typeof next === 'string' && returnPaths.includes(next) ? next : '/',
     RedirectType.replace,
   )
 }

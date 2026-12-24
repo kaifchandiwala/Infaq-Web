@@ -1,5 +1,26 @@
 # Implementation progress
 
+## MVP pages and role-based access · 24 December 2026
+
+The sidebar now opens every MVP page. Pages and actions follow the backend's three fixed roles. See `src/lib/routes.ts` for page access and `src/lib/roles.ts` for the role summaries shown in the portal.
+
+| Page | Path | Who | What it does |
+|---|---|---|---|
+| Team | /team | Admin | Add staff with a generated password. Change roles, reset passwords, deactivate or reactivate accounts, and permanently delete accounts that have no records. The backend blocks removing your own Admin role, removing the last Admin, deleting yourself, and deleting anyone with boxes, collections or audit history (deactivate them instead). |
+| My Profile | /profile | All staff | Account details, what the person's roles allow, and password change. A password change signs out the person's other devices. |
+
+A page outside the person's role shows No access. Every API call is still checked by the backend.
+
+Changes made later on 24 December 2026, at the user's request:
+
+- **Removed pages.** Pending Collections and Cash Handovers were built and then removed. Pending boxes are followed up in the Collections page's "Boxes to follow up" list, which has a search by box, donor or area. The sidebar shows the pending count on Collections.
+- **No box assignment.** Boxes are not tied to a collector. Any staff member can record a collection on any active box. A Collector sees only the collections they recorded. Admin and Head see everything. The Team page no longer assigns boxes or shows box counts. A collector can be deactivated even if old data links boxes to them.
+- **Mark closed.** The counting form records Collected, Empty or Closed. Only a Closed entry can be recorded again later.
+- **Donors.** Donors are deactivated or activated, never deleted. A donor with an active Galla cannot be deactivated.
+- **Dashboard.** The fourth card, Current Month Cash, always shows cash collected in the running calendar month, whatever month is selected. Outstanding Cash, Unverified Handovers and Collector Reconciliation still read handover data, which the portal no longer creates. Whether to keep them is still open.
+
+Verification: TypeScript, lint and production build passed. Backend unit tests 40/40 and integration tests 26/26 passed. The web Playwright suite passed (35 passed, 5 live-backend tests skipped without `TEST_ADMIN_*` and `TEST_COLLECTOR_*` variables).
+
 **Management → Donors ready for review.** The directory and Add Donor dialog are available at `/donors`. The development example is `/donors?preview=1`. Access is restricted to Admin and Head. The Dashboard shortcut opens the create dialog. Staff can search, filter, page, sort and export the current page, expand a record and view its active Galla addresses on demand. The registration flow shows the issued PIN once.
 
 The separate Donor Detail page and changes to existing accounts await approval. Review the directory on [desktop](review/donors.png), [phone](review/donors-mobile.png) and [tablet](review/donors-tablet.png).

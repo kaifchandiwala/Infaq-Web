@@ -464,7 +464,14 @@
   width: min(594px, 94vw);
   max-height: 92dvh;
   padding: 0;
+  overflow-x: hidden;
   overscroll-behavior: contain;
+}
+.donor-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 .add-donor-modal > div:first-child {
   margin: 0;
@@ -495,7 +502,7 @@
   padding: 21px var(--inset) 0;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 16px;
-  animation: donor-appear 0.22s ease-out;
+  animation: donor-fade 0.22s ease-out;
 }
 .donor-form > :not(.phone-field) {
   grid-column: 1/-1;
@@ -615,6 +622,11 @@
 }
 .donor-success .solid {
   width: 100%;
+}
+@keyframes donor-fade {
+  from {
+    opacity: 0.1;
+  }
 }
 @keyframes donor-appear {
   from {
@@ -926,6 +938,9 @@
 .donor-row-actions button {
   flex: none;
 }
+.donor-row-actions .donor-activate {
+  color: var(--primary);
+}
 .donor-row-actions .donor-delete,
 .donor-change [role='alert'] {
   color: var(--warn);
@@ -996,6 +1011,12 @@
 .box-fields {
   display: grid;
   gap: 12px;
+}
+.donor-form .box-fields :is(input, select) {
+  padding-left: 12px;
+}
+.donor-form .box-fields select {
+  padding-right: 32px;
 }
 .box-fields legend {
   font-weight: 650;

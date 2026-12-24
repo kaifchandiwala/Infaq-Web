@@ -29,6 +29,11 @@ type PendingBox = {
   monthStatus: 'PENDING' | 'CLOSED'
 }
 
+function savedText(box: { displayCode: string; donorName: string }, status: 'COLLECTED' | 'EMPTY' | 'CLOSED', total: number) {
+  const what = status === 'COLLECTED' ? rupees(total) : status === 'EMPTY' ? 'empty' : 'closed, visit again'
+  return `Saved Box ${box.displayCode} (${box.donorName}) — ${what}.`
+}
+
 export function Register({
   initialMonth,
   initialTab = 'register',
@@ -45,13 +50,17 @@ export function Register({
     [viewTab, setViewTab] = useState<'register' | 'pending'>(initialTab),
     [state, setState] = useState(''),
     [input, setInput] = useState(''),
-    [q, setQ] = useState('')
+    [q, setQ] = useState(''),
+    [pendingSearch, setPendingSearch] = useState('')
   const [pages, setPages] = useState<string[]>([]),
     [detail, setDetail] = useState<Data['items'][number] | null>(null)
 
   // Local sample additions so preview mode is 100% interactive
   const [previewExtra, setPreviewExtra] = useState<Data['items']>([])
   const [previewDoneIds, setPreviewDoneIds] = useState<Set<string>>(new Set())
+  // Preview only: boxes marked closed this session, and sample rows a later count replaced.
+  const [previewClosedIds, setPreviewClosedIds] = useState<Set<string>>(new Set())
+  const [previewReplaced, setPreviewReplaced] = useState<Set<string>>(new Set())
 
   // Quick Box Counting (Notebook Mode) state
   const boxInputRef = useRef<HTMLInputElement | null>(null)
@@ -122,12 +131,12 @@ export function Register({
   }, [boxQuery, sample, remoteBoxMatches])
 
   const query = useQuery({
-    queryKey: ['collections', !!sample, month, state, q, cursor, previewExtra.length],
+    queryKey: ['collections', !!sample, month, state, q, cursor, previewExtra, previewReplaced.size],
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: () => {
       if (!sample) return listCollections(month, state, q, cursor)
-      const combined = [...previewExtra, ...sample.items]
+      const combined = [...previewExtra, ...sample.items.filter((r) => !previewReplaced.has(r.id))]
       const rows = combined.filter(
         (r) =>
           r.month === month &&
@@ -150,14 +159,16 @@ export function Register({
   })
 
   const pendingQuery = useQuery({
-    queryKey: ['pending-boxes', !!sample, month, previewDoneIds.size],
+    queryKey: ['pending-boxes', !!sample, month, previewDoneIds.size, previewClosedIds.size],
     enabled: viewTab === 'pending',
     retry: false,
     queryFn: () => {
       if (sample?.pending) {
         return {
           month,
-          items: sample.pending.filter((p) => !previewDoneIds.has(month + p.id)),
+          items: sample.pending
+            .filter((p) => !previewDoneIds.has(month + p.id))
+            .map((p) => (previewClosedIds.has(month + p.id) ? { ...p, monthStatus: 'CLOSED' as const } : p)),
         }
       }
       return listPendingBoxes(month)
@@ -176,7 +187,7 @@ export function Register({
     setTimeout(() => amountInputRef.current?.focus(), 40)
   }
 
-  const handleQuickSave = async (status: 'COLLECTED' | 'EMPTY') => {
+  const handleQuickSave = async (status: 'COLLECTED' | 'EMPTY' | 'CLOSED') => {
     if (saving) return
     const targetBox = selectedBox
     if (!targetBox) {
@@ -216,22 +227,30 @@ export function Register({
 
     try {
       if (sample) {
-        const alreadySaved = [...previewExtra, ...sample.items].some(
+        const existing = [...previewExtra, ...sample.items.filter((r) => !previewReplaced.has(r.id))].find(
           (item) => item.month === month && item.displayCode === targetBox.displayCode,
         )
-        if (alreadySaved) {
+        // Same rule as the backend: only a closed box can be recorded again, and only as counted or empty.
+        if (existing && (existing.status !== 'CLOSED' || status === 'CLOSED')) {
           setEntryFeedback({
             type: 'error',
-            text: `Box ${targetBox.displayCode} is already recorded for ${period(month)}. Pick an uncounted box from Pending boxes.`,
+            text:
+              existing.status === 'CLOSED'
+                ? `Box ${targetBox.displayCode} is already marked closed for ${period(month)}.`
+                : `Box ${targetBox.displayCode} is already recorded for ${period(month)}. Pick an uncounted box from Pending boxes.`,
           })
           return
+        }
+        if (existing) {
+          setPreviewExtra((prev) => prev.filter((item) => item.id !== existing.id))
+          setPreviewReplaced((prev) => new Set(prev).add(existing.id))
         }
         const receiptNo =
           status === 'COLLECTED'
             ? `RCP-${month.replace('-', '')}-${targetBox.displayCode.replace('/', '-')}`
             : null
         const newEntry: Data['items'][number] = {
-          id: 'preview-' + Date.now(),
+          id: 'preview-' + crypto.randomUUID(),
           displayCode: targetBox.displayCode,
           donorName: targetBox.donorName,
           donorMobile: targetBox.donorMobile,
@@ -245,11 +264,9 @@ export function Register({
           hasOpenIssue: false,
         }
         setPreviewExtra((prev) => [newEntry, ...prev])
-        setPreviewDoneIds((prev) => new Set(prev).add(month + targetBox.id))
-        setEntryFeedback({
-          type: 'success',
-          text: `Saved Box ${targetBox.displayCode} (${targetBox.donorName}) — ${status === 'COLLECTED' ? rupees(total) : status}.`,
-        })
+        if (status === 'CLOSED') setPreviewClosedIds((prev) => new Set(prev).add(month + targetBox.id))
+        else setPreviewDoneIds((prev) => new Set(prev).add(month + targetBox.id))
+        setEntryFeedback({ type: 'success', text: savedText(targetBox, status, total) })
       } else {
         const res = await recordBoxCollection({
           gallaId: targetBox.id,
@@ -263,10 +280,10 @@ export function Register({
         }
         setEntryFeedback({
           type: 'success',
-          text: `Saved Box ${targetBox.displayCode} (${targetBox.donorName}) — ${status === 'COLLECTED' ? rupees(res.collection.totalAmount) : status}.`,
+          text: savedText(targetBox, status, res.collection.totalAmount),
         })
         await query.refetch()
-        if (viewTab === 'pending') await pendingQuery.refetch()
+        await pendingQuery.refetch()
       }
 
       // Reset for next physical box
@@ -302,6 +319,14 @@ export function Register({
   if (!query.data) return <DashboardLoader label="Loading collections…" />
 
   const { user, items, summary, nextCursor } = query.data
+  const pendingTerm = pendingSearch.trim().toLowerCase()
+  const pendingShown = (pendingQuery.data?.items ?? []).filter(
+    (p) =>
+      !pendingTerm ||
+      [p.displayCode, p.donorName, p.holderName, p.area].some((v) =>
+        v.toLowerCase().includes(pendingTerm),
+      ),
+  )
   const liveTotal =
     Number(sadqaAmount || 0) + (splitMode ? Number(zakatAmount || 0) + Number(lillahAmount || 0) : 0)
 
@@ -489,6 +514,14 @@ export function Register({
               >
                 Mark empty (₹0)
               </button>
+              <button
+                type="button"
+                title="House or shop was locked. The box stays in Pending boxes for a revisit."
+                disabled={saving || !selectedBox || liveTotal !== 0}
+                onClick={() => void handleQuickSave('CLOSED')}
+              >
+                Mark closed
+              </button>
             </div>
           </form>
 
@@ -573,7 +606,7 @@ export function Register({
               <table>
                 <thead>
                   <tr>
-                    {['Galla', 'Donor', 'Collector', 'Visit status', 'Amount', 'Receipt'].map(
+                    {['Galla', 'Donor', 'Recorded by', 'Visit status', 'Amount', 'Receipt'].map(
                       (label) => (
                         <th key={label}>{label}</th>
                       ),
@@ -593,7 +626,7 @@ export function Register({
                         </button>
                       </th>
                       <td data-label="Donor">{r.donorName}</td>
-                      <td data-label="Collector">{r.collectorName ?? 'Unassigned'}</td>
+                      <td data-label="Recorded by">{r.collectorName ?? '—'}</td>
                       <td data-label="Visit status">
                         <span>{r.status.toLowerCase()}</span>
                         {r.hasOpenIssue && ' · Open issue'}
@@ -637,24 +670,37 @@ export function Register({
                 <Clock />
                 Boxes to follow up in {period(month)}
               </h2>
+              <form onSubmit={(e) => e.preventDefault()}>
+                <input
+                  type="search"
+                  maxLength={100}
+                  aria-label="Search pending boxes"
+                  placeholder="Box, donor or area"
+                  value={pendingSearch}
+                  onChange={(e) => setPendingSearch(e.target.value)}
+                />
+              </form>
             </header>
             <table>
               <thead>
                 <tr>
-                  {['Galla', 'Donor', 'Area', 'Collector', 'Status', 'Action'].map((h) => (
+                  {['Galla', 'Donor', 'Area', 'Status', 'Action'].map((h) => (
                     <th key={h}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {(pendingQuery.data?.items ?? []).map((p) => (
+                {pendingShown.map((p) => (
                   <tr key={p.id}>
                     <th scope="row">{p.displayCode}</th>
                     <td data-label="Donor">{p.donorName}</td>
                     <td data-label="Area">{p.area}</td>
-                    <td data-label="Collector">{p.collectorName ?? 'Unassigned'}</td>
                     <td data-label="Status">
-                      <span>{p.monthStatus.toLowerCase()}</span>
+                      {p.monthStatus === 'CLOSED' ? (
+                        <span className="pill" data-tone="gold">Closed – revisit</span>
+                      ) : (
+                        <span>pending</span>
+                      )}
                     </td>
                     <td data-label="Action">
                       <button
@@ -683,6 +729,9 @@ export function Register({
             </table>
             {pendingQuery.data && pendingQuery.data.items.length === 0 && (
               <p>All active boxes have been counted for {period(month)}!</p>
+            )}
+            {pendingQuery.data && pendingQuery.data.items.length > 0 && !pendingShown.length && (
+              <p>No pending boxes match “{pendingSearch.trim()}”.</p>
             )}
           </section>
         )}

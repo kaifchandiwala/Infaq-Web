@@ -116,8 +116,12 @@ export async function deactivateDonor(id: string, actor: string) {
   return authorized(
     ({ post }) => post(path, donorSchema, {}),
     actor,
-    'Transfer or retire all active Gallas before deleting this donor.',
+    'Transfer or retire all active Gallas before deactivating this donor.',
   )
+}
+export async function reactivateDonor(id: string, actor: string) {
+  const path = 'donors/' + z.uuid().parse(id) + '/reactivate'
+  return authorized(({ post }) => post(path, donorSchema, {}), actor, 'Could not activate this donor.')
 }
 export async function gallaTypes(actor: string) {
   return authorized(

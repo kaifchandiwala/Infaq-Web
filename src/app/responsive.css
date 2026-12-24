@@ -248,6 +248,9 @@
   .shortcuts > div {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .shortcuts > div > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
   .stat,
   .panel {
     padding: var(--pad);
@@ -386,6 +389,9 @@
   }
   .shortcuts > div {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shortcuts > div > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
   }
   .stat {
     min-height: 97px;

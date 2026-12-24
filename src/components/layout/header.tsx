@@ -1,4 +1,5 @@
 import { usePathname } from 'next/navigation'
+import { pageFor, pages } from '@/lib/routes'
 import {
   RefreshCw,
   LoaderCircle,
@@ -39,7 +40,7 @@ export function Header({
   profile: () => void
   controls?: DashboardControls
 }) {
-  const collections = usePathname() === '/collections'
+  const page = pageFor(usePathname())
   return (
     <header className={controls ? 'top' : 'top directory-header'}>
       <button className="icon-btn mobile-toggle" aria-label="Open navigation" onClick={menu}>
@@ -47,17 +48,15 @@ export function Header({
       </button>
       <div className="heading">
         <div className="flex items-center gap-2">
-          <h1>{controls ? 'Dashboard' : collections ? 'Collections' : 'Donors'}</h1>
+          <h1>{controls ? 'Dashboard' : page}</h1>
           {preview && <span className="sample">Sample data</span>}
         </div>
         <p>
           {!controls
-            ? collections
-              ? 'Record the Sadka counted from each box'
-              : 'Register donors and manage their Gallas'
+            ? pages[page].subtitle
             : supervisor(user)
-              ? 'Monthly Galla collections and cash handovers'
-              : 'Your assigned visits and cash handovers'}
+              ? 'Monthly Galla collections and cash'
+              : 'Your visits and the collections you recorded'}
         </p>
       </div>
       <div className="utilities">

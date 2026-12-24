@@ -61,7 +61,7 @@ test('filter changes animate every dashboard section and respect reduced motion'
     const animations = document.querySelector('main')!.getAnimations({ subtree: true })
     await Promise.all(animations.map((a) => a.finished))
   })
-  expect(await check(false)).toEqual([4, 1, 3, 1, 1, 3, 4, 4])
+  expect(await check(false)).toEqual([4, 1, 3, 1, 1, 3, 4, 3])
   expect(await check(true)).toEqual([0, 0, 0, 0, 0, 0, 0, 0])
   await expect(page.locator('.plot li')).toHaveCount(6)
 })
@@ -130,6 +130,8 @@ test('slow custom ranges and month switches keep the dashboard mounted', async (
     } else {
       await expect(page.locator('.month')).toHaveText('November 2026')
       await expect(page.locator('.stats strong').first()).toHaveText('₹1,32,000')
+      // Current Month Cash stays on the running month whatever month is selected.
+      await expect(page.locator('.stats strong').nth(3)).toHaveText('₹1,48,500')
     }
     await page.unrouteAll()
   }
@@ -139,7 +141,7 @@ test('four KPIs, collector balances, sidebar counts and four shortcuts', async (
     'Total Collection',
     'Active Gallas',
     'Pending Gallas',
-    'Cash Received',
+    'Current Month Cash',
   ])
   await expect(
     page.getByText(
@@ -157,9 +159,9 @@ test('four KPIs, collector balances, sidebar counts and four shortcuts', async (
     'Add Donor',
     'Add Galla',
     'Record Collection',
-    'Cash Handover',
   ])
-  await expect(page.getByLabel('Cash Handovers', { exact: true }).locator('b')).toHaveText('3')
+  await expect(page.getByLabel('Collections', { exact: true }).locator('b')).toHaveText('80')
+  await expect(page.getByLabel('Cash Handovers', { exact: true })).toHaveCount(0)
   await expect(page.getByLabel('Complaints & Issues', { exact: true })).toHaveCount(0)
   const amounts = await page
     .locator('.reconciliation tbody tr')
@@ -175,7 +177,7 @@ test('four KPIs, collector balances, sidebar counts and four shortcuts', async (
   ])
 })
 test('period, totals, reconciliation and empty states', async ({ page }) => {
-  await expect(page.getByText('₹1,48,500', { exact: true })).toBeVisible()
+  await expect(page.locator('.stats strong').first()).toHaveText('₹1,48,500')
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '80')
   await expect(page.locator('.breakdown span')).toHaveText(['collected', 'empty', 'pending'])
   await expect(page.locator('.breakdown b')).toHaveText(['360', '40', '80'])
@@ -281,10 +283,9 @@ for (const width of [320, 390, 820, 1024, 1280, 1440])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
     if (width < 1100) {
       await page.getByLabel('Open navigation').click()
-      await expect(page.getByRole('dialog').getByLabel('Donors', { exact: true })).toHaveAttribute(
-        'aria-disabled',
-        'false',
-      )
+      const donors = page.getByRole('dialog').getByLabel('Donors', { exact: true })
+      await expect(donors).toBeEnabled()
+      await expect(donors).not.toHaveAttribute('aria-disabled', 'true')
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
     }

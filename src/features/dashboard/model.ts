@@ -31,6 +31,8 @@ export type Counts = {
 export type Dashboard = {
   counts: Counts
   total: number
+  /** Cash actually collected in the current calendar month, whatever month is selected. */
+  currentCash: number
   verified: number
   outstanding: number | null
   issues: number

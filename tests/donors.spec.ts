@@ -120,3 +120,21 @@ test('mobile layout and dialog stay within the viewport', async ({ page }) => {
   await page.getByRole('button', { name: 'Add Donor' }).click()
   await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 })
 })
+
+test('donors are deactivated and activated instead of deleted', async ({ page }) => {
+  await page.goto(example)
+  await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Inactive', exact: true }).click()
+  const activate = page.getByRole('button', { name: /^Activate / }).first()
+  const name = ((await activate.getAttribute('aria-label')) ?? '').replace('Activate ', '')
+  await activate.click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Activate donor' }).click()
+  await expect(page.getByRole('status').first()).toContainText(name + ' is active again')
+  await expect(page.locator('.donor-entry')).toHaveCount(2)
+
+  await page.getByRole('button', { name: 'Active', exact: true }).click()
+  await page.getByLabel('Search donors').fill(name)
+  await page.getByRole('button', { name: 'Deactivate ' + name }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText(/activate them again later|before deactivating/)
+})

@@ -1,5 +1,6 @@
 ﻿'use client'
 import { usePathname } from 'next/navigation'
+import { pageFor, pages } from '@/lib/routes'
 import { useQueryClient } from '@tanstack/react-query'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
 import { DashboardApp } from '@/features/dashboard/dashboard-app'
@@ -14,15 +15,5 @@ export default function Loading() {
     (identity?.preview ? '2026-12' : currentMonth())
   if (path === '/' && identity && client.getQueryData(['dashboard', identity.preview, month]))
     return <DashboardApp preview={identity.preview} initialMonth={month} />
-  return (
-    <DashboardLoader
-      label={
-        path === '/collections'
-          ? 'Loading collections…'
-          : path === '/donors'
-              ? 'Loading donors…'
-              : 'Loading dashboard…'
-      }
-    />
-  )
+  return <DashboardLoader label={pages[pageFor(path)].loading} />
 }

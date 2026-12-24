@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { returnPaths } from '@/lib/routes'
 import { previewEnabled } from '@/features/auth/preview'
 import { StaffSignIn } from '@/features/auth/staff-sign-in'
 import { BrandLogo } from '@/components/ui/brand-logo'
@@ -39,7 +40,7 @@ export default async function LoginPage({
         </div>
         <StaffSignIn
           destination={
-            next === '/donors' || next === '/collections' ? next : undefined
+            next && returnPaths.includes(next) ? next : undefined
           }
           notice={notices.get(reason ?? '')}
           allowPreview={previewEnabled()}

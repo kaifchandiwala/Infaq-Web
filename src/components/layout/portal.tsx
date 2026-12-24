@@ -8,12 +8,14 @@ import {
   type ReactNode,
 } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
-import { LogOut } from 'lucide-react'
+import { LogOut, UserRound } from 'lucide-react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { roleName, type Staff, type Dashboard } from '@/features/dashboard/model'
 import { signOut } from '@/features/auth/actions'
 import { Modal, Tooltips } from '@/components/ui/dialog'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
+import { canAccess, pageFor, pages, type PageName } from '@/lib/routes'
+import { NoAccess } from '@/components/ui/states'
 import { Sidebar } from './navigation'
 import { Header, type DashboardControls } from './header'
 
@@ -86,6 +88,7 @@ export function PortalFrame({
 }) {
   const shell = useContext(ShellContext)!
   const { identify } = shell
+  const allowed = canAccess(user, pages[pageFor(usePathname())].access)
   useLayoutEffect(() => identify({ user, preview, data }), [identify, user, preview, data])
   return (
     <>
@@ -98,7 +101,7 @@ export function PortalFrame({
         menu={shell.menu}
         profile={shell.profile}
       />
-      {children}
+      {allowed ? children : <NoAccess />}
     </>
   )
 }
@@ -108,7 +111,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { logout, exit } = usePortalExit(preview)
   const path = usePathname()
   const [pending, startTransition] = useTransition()
-  const [target, setTarget] = useState('')
+  const [target, setTarget] = useState<PageName | null>(null)
 
   const router = useRouter()
   const [popup, setPopup] = useState<'menu' | 'account' | null>(null)
@@ -120,32 +123,15 @@ function Shell({ children }: { children: ReactNode }) {
   )
   const close = () => setPopup(null)
   const account = () => setPopup('account')
-  const current =
-    path === '/collections'
-      ? 'Collections'
-      : path === '/'
-        ? 'Dashboard'
-        : 'Donors'
-  function navigate(
-    page: 'Dashboard' | 'Donors' | 'Collections' | 'Pending Collections',
-  ) {
+  const current = pageFor(path)
+  function navigate(page: PageName) {
     close()
     if (page === current) {
       window.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
-    setTarget(page === 'Pending Collections' ? 'Collections' : page)
-    startTransition(() =>
-      router.push(
-        page === 'Pending Collections'
-          ? '/collections?view=pending' + (preview ? '&preview=1' : '')
-          : (page === 'Dashboard'
-              ? '/'
-              : page === 'Donors'
-                ? '/donors'
-                : '/collections') + (preview ? '?preview=1' : ''),
-      ),
-    )
+    setTarget(page)
+    startTransition(() => router.push(pages[page].path + (preview ? '?preview=1' : '')))
   }
   const nav = (drawer = false) =>
     identity && (
@@ -162,7 +148,6 @@ function Shell({ children }: { children: ReactNode }) {
                 setSmall(!small)
               }
         }
-        account={account}
         logout={logout}
         navigate={navigate}
         current={current}
@@ -185,14 +170,8 @@ function Shell({ children }: { children: ReactNode }) {
           {identity && <aside>{nav()}</aside>}
           <div className={identity ? 'main' : undefined}>
             {exit ??
-              (pending && target !== current && target !== 'Dashboard' ? (
-                <DashboardLoader
-                  label={
-                    target === 'Collections'
-                      ? 'Loading collections…'
-                      : 'Loading donors…'
-                  }
-                />
+              (pending && target && target !== current && target !== 'Dashboard' ? (
+                <DashboardLoader label={pages[target].loading} />
               ) : (
                 children
               ))}
@@ -210,6 +189,12 @@ function Shell({ children }: { children: ReactNode }) {
                   {roleName(identity.user)}
                   {preview ? ' · Sample account' : ''}
                 </p>
+                {current !== 'My Profile' && (
+                  <button className="ghost" onClick={() => navigate('My Profile')}>
+                    <UserRound size={16} />
+                    Open my profile
+                  </button>
+                )}
                 <button className="solid" onClick={logout}>
                   <LogOut />
                   {preview ? 'Staff sign in' : 'Sign out'}

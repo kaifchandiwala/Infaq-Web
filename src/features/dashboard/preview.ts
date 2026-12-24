@@ -1,6 +1,6 @@
 // Development only. Never used as a network fallback.
 import { months, type View } from './model'
-import { shift } from '@/lib/format'
+import { currentMonth, shift } from '@/lib/format'
 const values = [72500, 83400, 78700, 91200, 88000, 102000, 95000, 112000, 105000, 125000, 132000, 148500]
 function value(m: string) {
   return values[(Number(m.slice(0, 4)) - 2026) * 12 + Number(m.slice(-2)) - 1] ?? 0
@@ -32,6 +32,7 @@ export function sample(month: string): View {
     },
     data: {
       total,
+      currentCash: value(currentMonth()),
       verified,
       outstanding: total - verified,
       issues: 5,

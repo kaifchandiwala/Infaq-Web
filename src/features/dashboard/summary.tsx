@@ -4,6 +4,7 @@ import {
   Box,
   Clock3,
   HandCoins,
+  Banknote,
   TriangleAlert,
   Info,
   ArrowUp,
@@ -13,10 +14,9 @@ import {
   UserRoundPlus,
   PackagePlus,
   ReceiptText,
-  Handshake,
   type LucideIcon,
 } from 'lucide-react'
-import { number, period, rupees, shift } from '@/lib/format'
+import { currentMonth, number, period, rupees, shift } from '@/lib/format'
 import { percent, type Dashboard, type Counts } from './model'
 import { Hint } from '@/components/ui/dialog'
 
@@ -56,10 +56,10 @@ export function indicators(d: Dashboard, month: string): Detail[] {
       tone: 'gold',
     },
     {
-      title: 'Cash Received',
-      value: rupees(d.verified),
-      note: 'Verified handovers',
-      icon: HandCoins,
+      title: 'Current Month Cash',
+      value: rupees(d.currentCash),
+      note: 'Collected this month (' + period(currentMonth(), true) + ')',
+      icon: Banknote,
       tone: 'green',
     },
   ]
@@ -167,11 +167,11 @@ export function Progress({ counts: c }: { counts: Counts }) {
     </section>
   )
 }
-const actions: [string, LucideIcon, string][] = [
-  ['Add Donor', UserRoundPlus, 'primary'],
-  ['Add Galla', PackagePlus, 'green'],
-  ['Record Collection', ReceiptText, 'gold'],
-  ['Cash Handover', Handshake, 'blue'],
+/** label, icon, tone, destination, and whether a Collector-only account sees it. */
+const actions: [string, LucideIcon, string, string, boolean][] = [
+  ['Add Donor', UserRoundPlus, 'primary', '/donors?add=1', false],
+  ['Add Galla', PackagePlus, 'green', '/donors?galla=1', false],
+  ['Record Collection', ReceiptText, 'gold', '/collections', true],
 ]
 export function Shortcuts({
   personal = false,
@@ -183,24 +183,15 @@ export function Shortcuts({
   const router = useRouter()
   return (
     <section className={personal ? 'panel shortcuts personal' : 'panel shortcuts'}>
-      <h2>
-        Quick Actions <small>{personal ? 'Coming soon' : 'More actions coming soon'}</small>
-      </h2>
+      <h2>Quick Actions</h2>
       <div>
         {actions
-          .filter((_, i) => !personal || i === 2 || i === 3)
-          .map(([label, Icon, tone]) => (
+          .filter(([, , , , collector]) => !personal || collector)
+          .map(([label, Icon, tone, path]) => (
             <button
               key={label}
-              disabled={label !== 'Add Donor' && label !== 'Record Collection'}
               onClick={() =>
-                router.push(
-                  label === 'Record Collection'
-                    ? '/collections' + (preview ? '?preview=1' : '')
-                    : preview
-                      ? '/donors?preview=1&add=1'
-                      : '/donors?add=1',
-                )
+                router.push(preview ? path + (path.includes('?') ? '&' : '?') + 'preview=1' : path)
               }
               className={tone}
             >
