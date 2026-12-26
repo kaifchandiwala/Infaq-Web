@@ -1,17 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-test('monthly box counting, pending tab and no whatsapp buttons in preview mode', async ({
-  page,
-}) => {
+test('monthly box counting, pending tab and no whatsapp buttons in preview mode', async ({ page }) => {
   await page.goto('/collections?preview=1')
 
   await expect(page.getByRole('heading', { name: /Count Sadka boxes/i })).toBeVisible()
   await expect(page.getByRole('columnheader', { name: 'Notify' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /WhatsApp/i })).toHaveCount(0)
 
-  // Duplicate check: 67/SHOP is already recorded for December 2026 in sample mode
+  // Duplicate check: 67A is already recorded for December 2026 in sample mode
   await page.getByLabel('Box number or donor').fill('67')
-  await page.getByRole('listbox', { name: 'Matching Sadka boxes' }).locator('button').first().click()
+  await page.getByRole('listbox', { name: 'Matching boxes' }).locator('button').first().click()
   await page.getByLabel('Sadka (₹)').fill('250')
   await page.getByRole('button', { name: 'Save entry' }).click()
   await expect(page.getByRole('status').first()).toContainText('already recorded')
@@ -35,7 +33,9 @@ test('monthly box counting, pending tab and no whatsapp buttons in preview mode'
   await page.getByRole('button', { name: 'Mark closed' }).click()
   await expect(page.getByRole('status').first()).toContainText('Saved Box ' + closeCode)
   await expect(page.getByRole('status').first()).toContainText('closed, visit again')
-  const closedRow = page.locator('.gallas-directory tbody tr', { has: page.getByRole('rowheader', { name: closeCode, exact: true }) })
+  const closedRow = page.locator('.gallas-directory tbody tr', {
+    has: page.getByRole('rowheader', { name: closeCode, exact: true }),
+  })
   await expect(closedRow).toContainText('Closed – revisit')
   await closedRow.getByRole('button', { name: 'Enter Amount' }).click()
   await page.getByRole('button', { name: 'Mark closed' }).click()

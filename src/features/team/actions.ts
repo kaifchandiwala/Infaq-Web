@@ -1,6 +1,7 @@
 'use server'
 import { z } from 'zod'
 import { guarded } from '@/services/guard'
+import { can, permissions } from '@/lib/routes'
 
 const member = z.object({
   id: z.string(),
@@ -14,14 +15,16 @@ const member = z.object({
   assignedGallas: z.number(),
   lastLoginAt: z.string().nullable(),
   locked: z.boolean(),
+  permissions: z.array(z.string()),
+  outstandingCash: z.number(),
 })
 export type Member = z.infer<typeof member>
 
-/** Team management is Admin only. A Head can read the list via the API but this page is not theirs. */
+/** The Admin manages everyone. A person with MANAGE_COLLECTORS adds collectors and resets their passwords. */
 export async function loadTeam() {
   return guarded('/team', 'Could not load the team.', async (auth) => ({
     user: auth.user,
-    members: auth.user.roles.admin
+    members: can(auth.user, 'MANAGE_COLLECTORS')
       ? (await auth.read('users', z.object({ items: z.array(member) }))).items
       : null,
   }))
@@ -32,6 +35,7 @@ const password = z
   .min(10)
   .max(128)
   .refine((v) => /[A-Za-z]/.test(v) && /\d/.test(v))
+const access = z.array(z.enum(permissions)).optional()
 const roles = { isAdmin: z.boolean(), isHead: z.boolean(), isCollector: z.boolean() }
 
 const createInput = z.object({
@@ -39,6 +43,7 @@ const createInput = z.object({
   mobile: z.string().regex(/^[6-9]\d{9}$/),
   password,
   ...roles,
+  permissions: access,
 })
 export async function createMember(input: z.input<typeof createInput>) {
   const body = createInput.parse(input)
@@ -53,6 +58,7 @@ const updateInput = z.object({
   isHead: z.boolean().optional(),
   isCollector: z.boolean().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  permissions: access,
 })
 export async function updateMember(input: z.input<typeof updateInput>) {
   const { id, ...body } = updateInput.parse(input)

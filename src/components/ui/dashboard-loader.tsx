@@ -1,3 +1,5 @@
+'use client'
+import { useT } from '@/i18n/provider'
 import { BrandLogo } from './brand-logo'
 
 export function DashboardLoader({
@@ -7,6 +9,7 @@ export function DashboardLoader({
   signingOut?: boolean
   label?: string
 }) {
+  const t = useT()
   return (
     <div className="dashboard-loader" role="status" aria-live="polite">
       <div className="loader-emblem" aria-hidden="true">
@@ -14,7 +17,7 @@ export function DashboardLoader({
         <span className="loader-ring" />
       </div>
       <strong>Ikhlas E Khidmat Charitable</strong>
-      <span>{signingOut ? 'Signing out…' : label}</span>
+      <span>{t(signingOut ? 'Signing out…' : label)}</span>
     </div>
   )
 }

@@ -5,7 +5,12 @@ import { CheckCircle2, ClipboardCheck, Clock, Search, BookOpen } from 'lucide-re
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
 import { Modal } from '@/components/ui/dialog'
-import { period, rupees, zone } from '@/lib/format'
+import { Done } from '@/components/ui/live-page'
+import { cashText, EntryDialog, visitText } from '@/features/collections/entry-dialog'
+import { useT } from '@/i18n/provider'
+import type { T } from '@/i18n/translate'
+import { fundName } from '@/lib/funds'
+import { rupees } from '@/lib/format'
 import { listCollections, listPendingBoxes, lookupActiveBoxes, recordBoxCollection } from './actions'
 
 type Data = Awaited<ReturnType<typeof listCollections>>
@@ -27,11 +32,22 @@ type PendingBox = {
   area: string
   collectorName: string | null
   monthStatus: 'PENDING' | 'CLOSED'
+  canRecord: boolean
 }
 
-function savedText(box: { displayCode: string; donorName: string }, status: 'COLLECTED' | 'EMPTY' | 'CLOSED', total: number) {
-  const what = status === 'COLLECTED' ? rupees(total) : status === 'EMPTY' ? 'empty' : 'closed, visit again'
-  return `Saved Box ${box.displayCode} (${box.donorName}) — ${what}.`
+function savedText(
+  t: T,
+  box: { displayCode: string; donorName: string },
+  status: 'COLLECTED' | 'EMPTY' | 'CLOSED',
+  total: number,
+) {
+  const what =
+    status === 'COLLECTED' ? rupees(total) : t(status === 'EMPTY' ? 'empty' : 'closed, visit again')
+  return t('Saved Box {code} ({name}) – {what}.', {
+    code: box.displayCode,
+    name: box.donorName,
+    what,
+  })
 }
 
 export function Register({
@@ -41,19 +57,22 @@ export function Register({
 }: {
   initialMonth: string
   initialTab?: 'register' | 'pending'
-  sample?: Pick<Data, 'items' | 'user'> & {
+  sample?: Pick<Data, 'items' | 'user' | 'funds'> & {
     boxes?: BoxOption[]
     pending?: PendingBox[]
   }
 }) {
+  const t = useT()
   const [month, setMonth] = useState(initialMonth),
     [viewTab, setViewTab] = useState<'register' | 'pending'>(initialTab),
     [state, setState] = useState(''),
+    [cash, setCash] = useState(''),
     [input, setInput] = useState(''),
     [q, setQ] = useState(''),
     [pendingSearch, setPendingSearch] = useState('')
   const [pages, setPages] = useState<string[]>([]),
-    [detail, setDetail] = useState<Data['items'][number] | null>(null)
+    [detail, setDetail] = useState<Data['items'][number] | null>(null),
+    [notice, setNotice] = useState('')
 
   // Local sample additions so preview mode is 100% interactive
   const [previewExtra, setPreviewExtra] = useState<Data['items']>([])
@@ -69,9 +88,7 @@ export function Register({
   const [remoteBoxMatches, setRemoteBoxMatches] = useState<BoxOption[]>([])
   const [selectedBox, setSelectedBox] = useState<BoxOption | null>(null)
   const [splitMode, setSplitMode] = useState(false)
-  const [sadqaAmount, setSadqaAmount] = useState('')
-  const [zakatAmount, setZakatAmount] = useState('')
-  const [lillahAmount, setLillahAmount] = useState('')
+  const [amounts, setAmounts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [entryFeedback, setEntryFeedback] = useState<{
     type: 'success' | 'error'
@@ -81,7 +98,7 @@ export function Register({
   const { exit, logout } = usePortalExit(!!sample)
   const cursor = pages.at(-1)
 
-  // Search boxes dynamically as Admin types Box No. (e.g. "67" or "70/SHOP" or "Fatima")
+  // Search boxes dynamically as Admin types Box No. (e.g. "67", "70B" or "Fatima")
   useEffect(() => {
     const trimmed = boxQuery.trim()
     if (!trimmed || sample?.boxes) return
@@ -127,20 +144,38 @@ export function Register({
         )
         .slice(0, 8)
     }
-    return remoteBoxMatches
+    // "27" means box 27A or 27B: leave out donors who only have 27 in their mobile number.
+    const typed = trimmed.toUpperCase()
+    const byCode = /^\d{1,5}[A-Z]?$/.test(typed)
+      ? remoteBoxMatches.filter(
+          (b) => /^\d+/.exec(b.displayCode)?.[0] === typed || b.displayCode === typed,
+        )
+      : []
+    return byCode.length ? byCode : remoteBoxMatches
   }, [boxQuery, sample, remoteBoxMatches])
 
   const query = useQuery({
-    queryKey: ['collections', !!sample, month, state, q, cursor, previewExtra, previewReplaced.size],
+    queryKey: [
+      'collections',
+      !!sample,
+      month,
+      state,
+      cash,
+      q,
+      cursor,
+      previewExtra,
+      previewReplaced.size,
+    ],
     retry: false,
     placeholderData: keepPreviousData,
     queryFn: () => {
-      if (!sample) return listCollections(month, state, q, cursor)
+      if (!sample) return listCollections(month, state, cash, q, cursor)
       const combined = [...previewExtra, ...sample.items.filter((r) => !previewReplaced.has(r.id))]
       const rows = combined.filter(
         (r) =>
           r.month === month &&
           (!state || r.status === state) &&
+          (!cash || r.cashStatus === cash) &&
           [r.donorName, r.receiptNo, r.displayCode].some((v) =>
             v?.toLowerCase().includes(q.toLowerCase()),
           ),
@@ -148,6 +183,7 @@ export function Register({
       const start = Number(cursor || 0)
       return {
         user: sample.user,
+        funds: sample.funds,
         items: rows.slice(start, start + 15),
         summary: {
           count: rows.length,
@@ -168,17 +204,24 @@ export function Register({
           month,
           items: sample.pending
             .filter((p) => !previewDoneIds.has(month + p.id))
-            .map((p) => (previewClosedIds.has(month + p.id) ? { ...p, monthStatus: 'CLOSED' as const } : p)),
+            .map((p) =>
+              previewClosedIds.has(month + p.id) ? { ...p, monthStatus: 'CLOSED' as const } : p,
+            ),
         }
       }
       return listPendingBoxes(month)
     },
   })
 
+  // Sadka is counted for every box; the other donation types open on demand.
+  const activeFunds = (query.data?.funds ?? []).filter((f) => f.active)
+  const mainFund = activeFunds.find((f) => f.code === 'SADQA') ?? activeFunds[0]
+  const otherFunds = activeFunds.filter((f) => f !== mainFund)
+  const countedFunds = splitMode ? activeFunds : mainFund ? [mainFund] : []
+  const setAmount = (code: string, value: string) => setAmounts((now) => ({ ...now, [code]: value }))
+
   const pickBox = (box: BoxOption) => {
-    setSadqaAmount('')
-    setZakatAmount('')
-    setLillahAmount('')
+    setAmounts({})
     setSplitMode(false)
     setSelectedBox(box)
     setBoxQuery(box.displayCode)
@@ -193,7 +236,7 @@ export function Register({
     if (!targetBox) {
       setEntryFeedback({
         type: 'error',
-        text: 'Select a Sadka Box first (type Box No. like 67 or donor name).',
+        text: t('Choose a box first. Type its number, like 67, or the donor name.'),
       })
       boxInputRef.current?.focus()
       return
@@ -201,20 +244,18 @@ export function Register({
 
     const funds: { code: string; amount: number }[] = []
     if (status === 'COLLECTED') {
-      const s = Number(sadqaAmount || 0)
-      const z = splitMode ? Number(zakatAmount || 0) : 0
-      const l = splitMode ? Number(lillahAmount || 0) : 0
-      if (![s, z, l].every((n) => Number.isSafeInteger(n) && n >= 0)) {
-        setEntryFeedback({ type: 'error', text: 'Enter whole rupees for each amount.' })
-        return
+      for (const { code } of countedFunds) {
+        const amount = Number(amounts[code] || 0)
+        if (!Number.isSafeInteger(amount) || amount < 0) {
+          setEntryFeedback({ type: 'error', text: t('Enter whole rupees for each amount.') })
+          return
+        }
+        if (amount > 0) funds.push({ code, amount })
       }
-      if (s > 0) funds.push({ code: 'SADQA', amount: Math.round(s) })
-      if (z > 0) funds.push({ code: 'ZAKAT', amount: Math.round(z) })
-      if (l > 0) funds.push({ code: 'LILLAH', amount: Math.round(l) })
       if (funds.length === 0) {
         setEntryFeedback({
           type: 'error',
-          text: 'Enter the counted amount, or mark the box empty.',
+          text: t('Enter the counted amount, or mark the box empty.'),
         })
         amountInputRef.current?.focus()
         return
@@ -227,17 +268,24 @@ export function Register({
 
     try {
       if (sample) {
-        const existing = [...previewExtra, ...sample.items.filter((r) => !previewReplaced.has(r.id))].find(
-          (item) => item.month === month && item.displayCode === targetBox.displayCode,
-        )
+        const existing = [
+          ...previewExtra,
+          ...sample.items.filter((r) => !previewReplaced.has(r.id)),
+        ].find((item) => item.month === month && item.displayCode === targetBox.displayCode)
         // Same rule as the backend: only a closed box can be recorded again, and only as counted or empty.
         if (existing && (existing.status !== 'CLOSED' || status === 'CLOSED')) {
           setEntryFeedback({
             type: 'error',
             text:
               existing.status === 'CLOSED'
-                ? `Box ${targetBox.displayCode} is already marked closed for ${period(month)}.`
-                : `Box ${targetBox.displayCode} is already recorded for ${period(month)}. Pick an uncounted box from Pending boxes.`,
+                ? t('Box {code} is already marked closed for {month}.', {
+                    code: targetBox.displayCode,
+                    month: t.period(month),
+                  })
+                : t(
+                    'Box {code} is already recorded for {month}. Pick an uncounted box from Pending boxes.',
+                    { code: targetBox.displayCode, month: t.period(month) },
+                  ),
           })
           return
         }
@@ -246,9 +294,7 @@ export function Register({
           setPreviewReplaced((prev) => new Set(prev).add(existing.id))
         }
         const receiptNo =
-          status === 'COLLECTED'
-            ? `RCP-${month.replace('-', '')}-${targetBox.displayCode.replace('/', '-')}`
-            : null
+          status === 'COLLECTED' ? `RCP-${month.replace('-', '')}-${targetBox.displayCode}` : null
         const newEntry: Data['items'][number] = {
           id: 'preview-' + crypto.randomUUID(),
           displayCode: targetBox.displayCode,
@@ -262,11 +308,12 @@ export function Register({
           collectedAt: new Date().toISOString(),
           funds,
           hasOpenIssue: false,
+          cashStatus: status === 'COLLECTED' ? 'IN_HAND' : null,
         }
         setPreviewExtra((prev) => [newEntry, ...prev])
         if (status === 'CLOSED') setPreviewClosedIds((prev) => new Set(prev).add(month + targetBox.id))
         else setPreviewDoneIds((prev) => new Set(prev).add(month + targetBox.id))
-        setEntryFeedback({ type: 'success', text: savedText(targetBox, status, total) })
+        setEntryFeedback({ type: 'success', text: savedText(t, targetBox, status, total) })
       } else {
         const res = await recordBoxCollection({
           gallaId: targetBox.id,
@@ -275,12 +322,12 @@ export function Register({
           funds,
         })
         if (!res.ok) {
-          setEntryFeedback({ type: 'error', text: res.message })
+          setEntryFeedback({ type: 'error', text: t.message(res.message) })
           return
         }
         setEntryFeedback({
           type: 'success',
-          text: savedText(targetBox, status, res.collection.totalAmount),
+          text: savedText(t, targetBox, status, res.collection.totalAmount),
         })
         await query.refetch()
         await pendingQuery.refetch()
@@ -290,14 +337,12 @@ export function Register({
       setSelectedBox(null)
       setBoxQuery('')
       setSplitMode(false)
-      setSadqaAmount('')
-      setZakatAmount('')
-      setLillahAmount('')
+      setAmounts({})
       setTimeout(() => boxInputRef.current?.focus(), 60)
     } catch {
       setEntryFeedback({
         type: 'error',
-        text: 'Could not confirm the entry. Check the register before retrying.',
+        text: t('Could not confirm the entry. Check the register before retrying.'),
       })
     } finally {
       setSaving(false)
@@ -309,16 +354,17 @@ export function Register({
     return (
       <main className="gate">
         <section className="panel form">
-          <h1>Collections unavailable</h1>
+          <h1>{t('Collections unavailable')}</h1>
           <button className="solid" onClick={() => query.refetch()}>
-            Retry
+            {t('Retry')}
           </button>
         </section>
       </main>
     )
   if (!query.data) return <DashboardLoader label="Loading collections…" />
 
-  const { user, items, summary, nextCursor } = query.data
+  const { user, funds, items, summary, nextCursor } = query.data
+  const latestMonth = sample ? undefined : initialMonth
   const pendingTerm = pendingSearch.trim().toLowerCase()
   const pendingShown = (pendingQuery.data?.items ?? []).filter(
     (p) =>
@@ -327,52 +373,61 @@ export function Register({
         v.toLowerCase().includes(pendingTerm),
       ),
   )
-  const liveTotal =
-    Number(sadqaAmount || 0) + (splitMode ? Number(zakatAmount || 0) + Number(lillahAmount || 0) : 0)
+  const liveTotal = countedFunds.reduce((sum, f) => sum + Number(amounts[f.code] || 0), 0)
+  const refresh = () => {
+    void query.refetch()
+    if (viewTab === 'pending') void pendingQuery.refetch()
+  }
 
   return (
     <PortalFrame user={user} preview={!!sample} logout={logout}>
       <main className="gallas-page counting-layout">
         {/* Monthly Box Counting (Notebook Mode) Quick Entry */}
-        <section className="counting-card" aria-label="Monthly box counting entry">
+        <section className="counting-card" aria-label={t('Count Sadka boxes')}>
           <div className="counting-head">
             <div>
               <h2>
                 <BookOpen size={18} />
-                Count Sadka boxes
+                {t('Count Sadka boxes')}
               </h2>
             </div>
             <div className="counting-options">
-              <button
-                type="button"
-                className="split-toggle"
-                aria-controls="collection-fund-split"
-                aria-expanded={splitMode}
-                disabled={saving}
-                onClick={() => setSplitMode((v) => !v)}
-              >
-                <span className="fund-check" aria-hidden="true">
-                  {splitMode ? '✓' : '+'}
-                </span>{' '}
-                Include Zakat &amp; Lillah
-              </button>
+              {otherFunds.length > 0 && (
+                <button
+                  type="button"
+                  className="split-toggle"
+                  aria-controls="collection-fund-split"
+                  aria-expanded={splitMode}
+                  disabled={saving}
+                  onClick={() => setSplitMode((v) => !v)}
+                >
+                  <span className="fund-check" aria-hidden="true">
+                    {splitMode ? '✓' : '+'}
+                  </span>{' '}
+                  {otherFunds.length > 2
+                    ? t('Include other donation types')
+                    : t('Include {names}', {
+                        names: otherFunds.map((f) => t.label(f.labels, f.code)).join(' & '),
+                      })}
+                </button>
+              )}
               <label className="month-badge">
-                <span>Counting Month</span>
+                <span>{t('Counting month')}</span>
                 <input
                   type="month"
                   disabled={saving}
-                  aria-label="Counting month"
+                  aria-label={t('Counting month')}
+                  max={latestMonth}
                   value={month}
                   onChange={(e) => {
-                    if (e.target.value) {
+                    const next = e.target.value
+                    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(next) && (!latestMonth || next <= latestMonth)) {
                       setSelectedBox(null)
                       setBoxQuery('')
                       setEntryFeedback(null)
-                      setSadqaAmount('')
+                      setAmounts({})
                       setSplitMode(false)
-                      setZakatAmount('')
-                      setLillahAmount('')
-                      setMonth(e.target.value)
+                      setMonth(next)
                       setPages([])
                     }
                   }}
@@ -390,14 +445,14 @@ export function Register({
           >
             <div className="counting-fields">
               <div className="box-finder">
-                <label htmlFor="quick-box-input">Box number or donor</label>
+                <label htmlFor="quick-box-input">{t('Box number or donor')}</label>
                 <input
                   disabled={saving}
                   id="quick-box-input"
                   ref={boxInputRef}
                   type="search"
                   autoComplete="off"
-                  placeholder="Search box number or donor name"
+                  placeholder={t('Search box number or donor name')}
                   value={boxQuery}
                   onChange={(e) => {
                     setRemoteBoxMatches([])
@@ -413,7 +468,7 @@ export function Register({
                   }}
                 />
                 {!selectedBox && boxMatches.length > 0 && (
-                  <ul className="box-suggestions" role="listbox" aria-label="Matching Sadka boxes">
+                  <ul className="box-suggestions" role="listbox" aria-label={t('Matching boxes')}>
                     {boxMatches.map((b) => (
                       <li key={b.id}>
                         <button type="button" onClick={() => pickBox(b)}>
@@ -428,7 +483,7 @@ export function Register({
                 )}
                 {selectedBox && (
                   <div className="picked-box" aria-live="polite">
-                    <b>No. {selectedBox.displayCode}</b>
+                    <b>{t('No. {code}', { code: selectedBox.displayCode })}</b>
                     <span>
                       {selectedBox.donorName} · {selectedBox.area}
                       {selectedBox.donorMobile ? ` · ${selectedBox.donorMobile}` : ''}
@@ -442,7 +497,9 @@ export function Register({
                 <div className="fund-row" data-split={splitMode}>
                   <div className="amount-field">
                     <div className="amount-label-row">
-                      <label htmlFor="quick-sadqa-amount">Sadka (₹)</label>
+                      <label htmlFor="quick-sadqa-amount">
+                        {mainFund ? t.label(mainFund.labels, mainFund.code) : t('Amount')} (₹)
+                      </label>
                     </div>
                     <input
                       disabled={!selectedBox || saving}
@@ -452,9 +509,9 @@ export function Register({
                       type="number"
                       min={0}
                       step={1}
-                      placeholder="e.g. 350"
-                      value={sadqaAmount}
-                      onChange={(e) => setSadqaAmount(e.target.value)}
+                      placeholder={t('e.g. 350')}
+                      value={(mainFund && amounts[mainFund.code]) ?? ''}
+                      onChange={(e) => mainFund && setAmount(mainFund.code, e.target.value)}
                     />
                   </div>
                   <div
@@ -465,30 +522,21 @@ export function Register({
                   >
                     <div className="split-clip">
                       <div className="split-inputs">
-                        <label>
-                          Zakat (₹)
-                          <input
-                            disabled={!splitMode || !selectedBox || saving}
-                            type="number"
-                            min={0}
-                            placeholder="0"
-                            aria-label="Zakat amount"
-                            value={zakatAmount}
-                            onChange={(e) => setZakatAmount(e.target.value)}
-                          />
-                        </label>
-                        <label>
-                          Lillah (₹)
-                          <input
-                            disabled={!splitMode || !selectedBox || saving}
-                            type="number"
-                            min={0}
-                            placeholder="0"
-                            aria-label="Lillah amount"
-                            value={lillahAmount}
-                            onChange={(e) => setLillahAmount(e.target.value)}
-                          />
-                        </label>
+                        {otherFunds.map((f) => (
+                          <label key={f.code}>
+                            {t.label(f.labels, f.code)} (₹)
+                            <input
+                              disabled={!splitMode || !selectedBox || saving}
+                              inputMode="numeric"
+                              type="number"
+                              min={0}
+                              step={1}
+                              placeholder="0"
+                              value={amounts[f.code] ?? ''}
+                              onChange={(e) => setAmount(f.code, e.target.value)}
+                            />
+                          </label>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -497,7 +545,7 @@ export function Register({
             </div>
             <div className="counting-actions">
               <div className="count-total">
-                <span>Box total</span>
+                <span>{t('Box total')}</span>
                 <strong>{rupees(liveTotal)}</strong>
               </div>
               <button
@@ -505,22 +553,22 @@ export function Register({
                 className="solid save-btn"
                 disabled={saving || !selectedBox || liveTotal <= 0}
               >
-                {saving ? 'Saving…' : 'Save entry'}
+                {t(saving ? 'Saving…' : 'Save entry')}
               </button>
               <button
                 type="button"
                 disabled={saving || !selectedBox || liveTotal !== 0}
                 onClick={() => void handleQuickSave('EMPTY')}
               >
-                Mark empty (₹0)
+                {t('Mark empty (₹0)')}
               </button>
               <button
                 type="button"
-                title="House or shop was locked. The box stays in Pending boxes for a revisit."
+                title={t('House or shop was locked. The box stays in Pending boxes for a revisit.')}
                 disabled={saving || !selectedBox || liveTotal !== 0}
                 onClick={() => void handleQuickSave('CLOSED')}
               >
-                Mark closed
+                {t('Mark closed')}
               </button>
             </div>
           </form>
@@ -538,6 +586,8 @@ export function Register({
           )}
         </section>
 
+        <Done text={notice} />
+
         {/* View Switcher: Counted Register vs Pending boxes */}
         <div className="register-tabs">
           <button
@@ -546,7 +596,7 @@ export function Register({
             onClick={() => setViewTab('register')}
           >
             <ClipboardCheck size={16} />
-            Counting register
+            {t('Counting register')}
           </button>
           <button
             type="button"
@@ -554,7 +604,7 @@ export function Register({
             onClick={() => setViewTab('pending')}
           >
             <Clock size={16} />
-            Pending boxes
+            {t('Pending boxes')}
             {pendingQuery.data ? ` (${pendingQuery.data.items.length})` : ''}
           </button>
         </div>
@@ -564,7 +614,7 @@ export function Register({
             <header>
               <h2>
                 <ClipboardCheck />
-                Collection register · {period(month)}
+                {t('Collection register')} · {t.period(month)}
               </h2>
               <form
                 onSubmit={(e) => {
@@ -574,31 +624,46 @@ export function Register({
                 }}
               >
                 <select
-                  aria-label="Collection status"
+                  aria-label={t('Visit status')}
                   value={state}
                   onChange={(e) => {
                     setState(e.target.value)
                     setPages([])
                   }}
                 >
-                  <option value="">All statuses</option>
-                  {['Collected', 'Empty', 'Closed'].map((v) => (
-                    <option key={v} value={v.toUpperCase()}>
-                      {v}
+                  <option value="">{t('All statuses')}</option>
+                  {Object.entries(visitText).map(([key, text]) => (
+                    <option key={key} value={key}>
+                      {t(text)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t('Cash status')}
+                  value={cash}
+                  onChange={(e) => {
+                    setCash(e.target.value)
+                    setPages([])
+                  }}
+                >
+                  <option value="">{t('All cash')}</option>
+                  {Object.entries(cashText).map(([key, { text }]) => (
+                    <option key={key} value={key}>
+                      {t(text)}
                     </option>
                   ))}
                 </select>
                 <input
                   type="search"
                   maxLength={100}
-                  aria-label="Search collections"
-                  placeholder="Galla, donor or receipt"
+                  aria-label={t('Search collections')}
+                  placeholder={t('Galla, donor or receipt')}
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                 />
                 <button className="solid">
                   <Search size={16} />
-                  Search
+                  {t('Search')}
                 </button>
               </form>
             </header>
@@ -606,9 +671,9 @@ export function Register({
               <table>
                 <thead>
                   <tr>
-                    {['Galla', 'Donor', 'Recorded by', 'Visit status', 'Amount', 'Receipt'].map(
+                    {['Galla', 'Donor', 'Recorded by', 'Visit status', 'Amount', 'Cash', 'Receipt'].map(
                       (label) => (
-                        <th key={label}>{label}</th>
+                        <th key={label}>{t(label)}</th>
                       ),
                     )}
                   </tr>
@@ -619,47 +684,56 @@ export function Register({
                       <th scope="row">
                         <button
                           className="underline"
-                          aria-label={'View collection for ' + r.displayCode}
+                          aria-label={t('View collection for {code}', { code: r.displayCode })}
                           onClick={() => setDetail(r)}
                         >
                           {r.displayCode}
                         </button>
                       </th>
-                      <td data-label="Donor">{r.donorName}</td>
-                      <td data-label="Recorded by">{r.collectorName ?? '—'}</td>
-                      <td data-label="Visit status">
-                        <span>{r.status.toLowerCase()}</span>
-                        {r.hasOpenIssue && ' · Open issue'}
+                      <td data-label={t('Donor')}>{r.donorName}</td>
+                      <td data-label={t('Recorded by')}>{r.collectorName ?? '—'}</td>
+                      <td data-label={t('Visit status')}>
+                        <span>{t(visitText[r.status])}</span>
+                        {r.hasOpenIssue && ' · ' + t('Open issue')}
                       </td>
-                      <td data-label="Amount">{rupees(r.totalAmount)}</td>
-                      <td data-label="Receipt">{r.receiptNo ?? '—'}</td>
+                      <td data-label={t('Amount')}>{rupees(r.totalAmount)}</td>
+                      <td data-label={t('Cash')}>
+                        {r.cashStatus ? (
+                          <span className="pill" data-tone={cashText[r.cashStatus].tone}>
+                            {t(cashText[r.cashStatus].text)}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td data-label={t('Receipt')}>{r.receiptNo ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              {!items.length && <p>No matching collections</p>}
+              {!items.length && <p>{t('No matching collections')}</p>}
             </div>
             <footer>
               <small role="status">
                 {query.isFetching
-                  ? 'Updating…'
-                  : summary.count +
-                    ' visits · ' +
-                    rupees(summary.totalAmount) +
-                    ' total · Page ' +
-                    (pages.length + 1)}
+                  ? t('Updating…')
+                  : t('{n} visits · {amount} total · Page {page}', {
+                      n: summary.count,
+                      amount: rupees(summary.totalAmount),
+                      page: pages.length + 1,
+                    })}
               </small>
               <button
                 disabled={!pages.length || query.isFetching}
                 onClick={() => setPages(pages.slice(0, -1))}
               >
-                Previous
+                {t('Previous')}
               </button>
               <button
                 disabled={!nextCursor || query.isFetching}
                 onClick={() => nextCursor && setPages([...pages, nextCursor])}
               >
-                Next
+                {t('Next')}
               </button>
             </footer>
           </section>
@@ -668,14 +742,14 @@ export function Register({
             <header>
               <h2>
                 <Clock />
-                Boxes to follow up in {period(month)}
+                {t('Boxes to follow up in {month}', { month: t.period(month) })}
               </h2>
               <form onSubmit={(e) => e.preventDefault()}>
                 <input
                   type="search"
                   maxLength={100}
-                  aria-label="Search pending boxes"
-                  placeholder="Box, donor or area"
+                  aria-label={t('Search pending boxes')}
+                  placeholder={t('Box, donor or area')}
                   value={pendingSearch}
                   onChange={(e) => setPendingSearch(e.target.value)}
                 />
@@ -685,7 +759,7 @@ export function Register({
               <thead>
                 <tr>
                   {['Galla', 'Donor', 'Area', 'Status', 'Action'].map((h) => (
-                    <th key={h}>{h}</th>
+                    <th key={h}>{t(h)}</th>
                   ))}
                 </tr>
               </thead>
@@ -693,69 +767,92 @@ export function Register({
                 {pendingShown.map((p) => (
                   <tr key={p.id}>
                     <th scope="row">{p.displayCode}</th>
-                    <td data-label="Donor">{p.donorName}</td>
-                    <td data-label="Area">{p.area}</td>
-                    <td data-label="Status">
+                    <td data-label={t('Donor')}>{p.donorName}</td>
+                    <td data-label={t('Area')}>{p.area}</td>
+                    <td data-label={t('Status')}>
                       {p.monthStatus === 'CLOSED' ? (
-                        <span className="pill" data-tone="gold">Closed – revisit</span>
+                        <span className="pill" data-tone="gold">
+                          {t('Closed – revisit')}
+                        </span>
                       ) : (
-                        <span>pending</span>
+                        <span>{t('Pending')}</span>
                       )}
                     </td>
-                    <td data-label="Action">
-                      <button
-                        type="button"
-                        className="solid"
-                        style={{ padding: '6px 12px', fontSize: 12 }}
-                        onClick={() => {
-                          pickBox({
-                            id: p.id,
-                            displayCode: p.displayCode,
-                            donorName: p.donorName,
-                            donorMobile: p.donorMobile,
-                            holderName: p.holderName,
-                            collectorName: p.collectorName,
-                            area: p.area,
-                          })
-                          window.scrollTo({ top: 0, behavior: 'smooth' })
-                        }}
-                      >
-                        Enter Amount
-                      </button>
+                    <td data-label={t('Action')} data-wide>
+                      {p.canRecord ? (
+                        <button
+                          type="button"
+                          className="solid"
+                          style={{ padding: '6px 12px', fontSize: 12 }}
+                          onClick={() => {
+                            pickBox({
+                              id: p.id,
+                              displayCode: p.displayCode,
+                              donorName: p.donorName,
+                              donorMobile: p.donorMobile,
+                              holderName: p.holderName,
+                              collectorName: p.collectorName,
+                              area: p.area,
+                            })
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}
+                        >
+                          {t('Enter Amount')}
+                        </button>
+                      ) : (
+                        (p.collectorName ?? '—')
+                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {!pendingQuery.data && (
+              <p role="status">
+                {t(pendingQuery.isError ? 'Could not load pending boxes.' : 'Loading…')}
+              </p>
+            )}
             {pendingQuery.data && pendingQuery.data.items.length === 0 && (
-              <p>All active boxes have been counted for {period(month)}!</p>
+              <p>{t('All active boxes have been counted for {month}!', { month: t.period(month) })}</p>
             )}
             {pendingQuery.data && pendingQuery.data.items.length > 0 && !pendingShown.length && (
-              <p>No pending boxes match “{pendingSearch.trim()}”.</p>
+              <p>{t('No pending boxes match “{text}”.', { text: pendingSearch.trim() })}</p>
             )}
           </section>
         )}
       </main>
 
-      {detail && (
+      {detail && !sample && (
+        <EntryDialog
+          id={detail.id}
+          title={detail.displayCode}
+          close={() => setDetail(null)}
+          saved={(text) => {
+            setDetail(null)
+            setNotice(text)
+            refresh()
+          }}
+        />
+      )}
+      {detail && sample && (
         <Modal
           title={detail.displayCode}
-          description={detail.donorName + ' · ' + period(detail.month)}
+          description={detail.donorName + ' · ' + t.period(detail.month)}
           close={() => setDetail(null)}
         >
           <div className="info">
             <p>
-              Recorded{' '}
-              <b>{new Date(detail.collectedAt).toLocaleDateString('en-IN', { timeZone: zone })}</b>
+              {t('Recorded')} <b>{t.date(detail.collectedAt)}</b>
             </p>
             {detail.funds.map((f) => (
               <p key={f.code}>
-                {f.code}
+                {fundName(funds, f.code, t)}
                 <b>{rupees(f.amount)}</b>
               </p>
             ))}
             <p>
-              Total<b>{rupees(detail.totalAmount)}</b>
+              {t('Total')}
+              <b>{rupees(detail.totalAmount)}</b>
             </p>
           </div>
         </Modal>

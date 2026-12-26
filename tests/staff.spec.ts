@@ -29,7 +29,7 @@ for (const role of ['ADMIN', 'HEAD', 'COLLECTOR']) {
     await expect(page).toHaveURL(baseURL + '/')
     await page.goto('/donors')
     if (role === 'COLLECTOR') {
-      await expect(page.getByText('Access restricted')).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible()
       await expect(page.locator('.donor-entry')).toHaveCount(0)
     } else {
       await expect(page.getByRole('heading', { name: 'Donor directory' })).toBeVisible()

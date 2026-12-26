@@ -696,23 +696,6 @@
   .directory {
     --inset: 14px;
   }
-  .directory-header {
-    flex-wrap: nowrap;
-    padding-block: 10px;
-    gap: 4px;
-  }
-  .directory-header .utilities {
-    width: auto;
-    gap: 5px;
-  }
-  .directory-header .profile {
-    position: static;
-    flex: none;
-    padding-inline-start: 5px;
-  }
-  .directory-header .heading .sample {
-    margin: 0;
-  }
   .directory-top h2 {
     font-size: 16px;
   }

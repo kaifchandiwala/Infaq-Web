@@ -15,16 +15,13 @@ import {
   PackagePlus,
 } from 'lucide-react'
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
+import { NoAccess } from '@/components/ui/states'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
-import {
-  languages,
-  joined,
-  type Sample,
-  type Donor,
-  type Filters,
-  type Directory,
-  type Result,
-} from './model'
+import { useT } from '@/i18n/provider'
+import type { T } from '@/i18n/translate'
+import { downloadCsv } from '@/lib/csv'
+import { can } from '@/lib/routes'
+import { languages, type Sample, type Donor, type Filters, type Directory, type Result } from './model'
 import { listDonors } from './actions'
 import { DonorRows, sortedPage, type Sort } from './rows'
 import { DonorChange, type Change } from './donor-change'
@@ -42,7 +39,8 @@ function samplePage(sample: Sample, filters: Filters): Result<Directory> {
       (d.name.toLowerCase().includes(q) ||
         d.mobile.includes(q) ||
         d.altMobile?.includes(q) ||
-        sample.summaries[d.id]?.gallas.some((g) => g.displayCode.split('/')[0] === q)),
+        String(d.number) === q ||
+        sample.summaries[d.id]?.gallas.some((g) => g.displayCode.toLowerCase() === q)),
   )
   const end = start + filters.limit
   return {
@@ -55,53 +53,41 @@ function samplePage(sample: Sample, filters: Filters): Result<Directory> {
   }
 }
 
-function exportPage(rows: Donor[], page: number) {
-  const cells = [
+function exportPage(rows: Donor[], page: number, t: T) {
+  downloadCsv('donors-page-' + page + '.csv', [
     [
-      'Donor ID',
+      'Galla number',
       'Full name',
-      'Mobile',
+      'Mobile number',
       'Alternate mobile',
       'Language',
       'Active Gallas',
       'Registered',
       'Status',
-    ],
+    ].map((heading) => t(heading)),
     ...rows.map((d) => [
-      d.id,
+      d.number ?? '',
       d.name,
       d.mobile,
       d.altMobile ?? '',
-      languages[d.preferredLanguage],
-      String(d.activeGallas),
-      joined(d.createdAt),
-      d.status,
+      t(languages[d.preferredLanguage]),
+      d.activeGallas,
+      t.date(d.createdAt),
+      t(d.status === 'ACTIVE' ? 'Active' : 'Inactive'),
     ]),
-  ]
-  const csv = cells
-    .map((row) =>
-      row
-        .map((raw) => {
-          const safe = /^[\s]*[=+@-]/.test(raw) ? "'" + raw : raw
-          return '"' + safe.replaceAll('"', '""') + '"'
-        })
-        .join(','),
-    )
-    .join('\r\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' }))
-  a.download = 'donors-page-' + page + '.csv'
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  ])
 }
 
 type Props = { sample: Sample | null; add: boolean; galla?: boolean }
 export function DonorsApp({ sample: initial, add, galla = false }: Props) {
+  const t = useT()
   const [sample, setSample] = useState(initial)
   const [change, setChange] = useState<Change | null>(null)
   const [notice, setNotice] = useState(
     galla
-      ? 'To add a Galla, search for the donor, open their row and press + Add Galla. For a new donor, use Add Donor: the form includes their Gallas.'
+      ? t(
+          'To add a Galla, search for the donor, open their row and press + Add Galla. For a new donor, use Add Donor: the form includes their Gallas.',
+        )
       : '',
   )
   useEffect(() => {
@@ -116,7 +102,7 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
   })
   const [creating, setCreating] = useState(add)
   const [createdBoxes, setCreatedBoxes] = useState<Box[]>([])
-  const [assignment, setAssignment] = useState<{ donor: Donor; number?: string } | null>(null)
+  const [assignment, setAssignment] = useState<Donor | null>(null)
   const [assignBusy, setAssignBusy] = useState(false)
   const [assignError, setAssignError] = useState('')
   const [created, setCreated] = useState<Donor | null>(null)
@@ -150,25 +136,32 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
   const result = query.isError ? undefined : query.data
   if (exit) return exit
   if (!result && query.isPending) return <DashboardLoader label="Loading donors…" />
+  if (result && !result.ok && result.denied && result.user)
+    return (
+      <PortalFrame logout={logout} user={result.user} preview={false}>
+        <NoAccess />
+      </PortalFrame>
+    )
   if (!result?.ok)
     return (
       <main className="gate">
         <div className="panel form">
-          <h1>{result?.denied ? 'Access restricted' : 'Donors unavailable'}</h1>
-          <p role="alert">{result?.message ?? 'Connection interrupted. Please try again.'}</p>
+          <h1>{t(result?.denied ? 'Access restricted' : 'Donors unavailable')}</h1>
+          <p role="alert">{t.message(result?.message ?? 'Check your connection and try again.')}</p>
           {!result?.denied && (
             <button className="solid" onClick={() => query.refetch()}>
-              Retry
+              {t('Retry')}
             </button>
           )}
           <Link className="solid" href={sample ? '/?preview=1' : '/'}>
-            Back to Dashboard
+            {t('Back to Dashboard')}
           </Link>
-          <button onClick={logout}>Sign out</button>
+          <button onClick={logout}>{t('Sign out')}</button>
         </div>
       </main>
     )
   const { user, items, nextCursor } = result.data
+  const manages = can(user, 'MANAGE_DONORS')
   const rows = sortedPage(items, sort)
   const page = history.length + 1
   const start = (page - 1) * limit + 1
@@ -208,30 +201,32 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
               <span>
                 <Users size={20} />
               </span>
-              Donor directory
+              {t('Donor directory')}
             </h2>
             <div className="donor-buttons">
               <button
                 className="directory-btn export"
-                onClick={() => exportPage(rows, page)}
+                onClick={() => exportPage(rows, page, t)}
                 disabled={!rows.length || busy}
-                title="Download this page as CSV"
-                aria-label="Export page as CSV"
+                title={t('Download this page as CSV')}
+                aria-label={t('Download this page as CSV')}
               >
                 <Download size={16} />
-                <span>Export page</span>
+                <span>{t('Export page')}</span>
               </button>
-              <button className="solid" onClick={() => setCreating(true)}>
-                <UserRoundPlus /> Add Donor
-              </button>
+              {manages && (
+                <button className="solid" onClick={() => setCreating(true)}>
+                  <UserRoundPlus /> {t('Add Donor')}
+                </button>
+              )}
             </div>
           </div>
           <div className="donor-tools">
             <div className="directory-search">
               <Search size={17} />
               <input
-                placeholder="Name, mobile or Galla number"
-                aria-label="Search donors"
+                placeholder={t('Name, mobile or Galla number')}
+                aria-label={t('Search donors')}
                 autoComplete="off"
                 maxLength={100}
                 ref={searchInput}
@@ -240,7 +235,7 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
               />
               {search && (
                 <button
-                  aria-label="Clear search"
+                  aria-label={t('Clear search')}
                   onClick={() => {
                     setSearch('')
                     searchInput.current?.focus()
@@ -250,7 +245,7 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                 </button>
               )}
             </div>
-            <div className="donor-filter" role="group" aria-label="Filter by status">
+            <div className="donor-filter" role="group" aria-label={t('Filter by status')}>
               {(
                 [
                   ['All donors', undefined],
@@ -266,14 +261,14 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                     setHistory([])
                   }}
                 >
-                  {name}
+                  {t(name)}
                 </button>
               ))}
             </div>
             <button
               className="directory-btn refresh"
-              aria-label="Refresh donors"
-              title="Refresh donors"
+              aria-label={t('Refresh donors')}
+              title={t('Refresh donors')}
               disabled={busy}
               onClick={() => query.refetch()}
             >
@@ -282,9 +277,9 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
           </div>
           <div className="donor-mobile-sort">
             <label>
-              Sort this page{' '}
+              {t('Sort this page')}{' '}
               <select
-                aria-label="Sort this page"
+                aria-label={t('Sort this page')}
                 value={sort ? sort.key + (sort.ascending ? '+' : '-') : ''}
                 onChange={(e) => {
                   const value = e.target.value
@@ -295,11 +290,11 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                   )
                 }}
               >
-                <option value="">Newest first</option>
-                <option value="name+">Name A–Z</option>
-                <option value="name-">Name Z–A</option>
-                <option value="activeGallas-">Most Gallas</option>
-                <option value="createdAt+">Oldest first</option>
+                <option value="">{t('Newest first')}</option>
+                <option value="name+">{t('Name A–Z')}</option>
+                <option value="name-">{t('Name Z–A')}</option>
+                <option value="activeGallas-">{t('Most Gallas')}</option>
+                <option value="createdAt+">{t('Oldest first')}</option>
               </select>
             </label>
           </div>
@@ -311,30 +306,32 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
           <div className="directory-content" aria-busy={busy}>
             {rows.length ? (
               <DonorRows
-                assign={(donor, number) => {
+                user={user}
+                assign={(donor) => {
                   setAssignError('')
-                  setAssignment({ donor, number })
+                  setAssignment(donor)
                 }}
                 manage={setChange}
                 key={[page, status, version, limit].join('/')}
                 rows={rows}
                 sample={sample}
-                actor={user.id}
                 sort={sort}
                 change={setSort}
               />
             ) : (
               <div className="directory-empty">
                 <SearchX size={34} />
-                <h3>{q || status ? 'No matching donors' : 'No donors yet'}</h3>
+                <h3>{t(q || status ? 'No matching donors' : 'No donors yet')}</h3>
                 {q || status ? (
                   <button className="directory-btn" onClick={reset}>
-                    Clear filters
+                    {t('Clear filters')}
                   </button>
                 ) : (
-                  <button className="solid" onClick={() => setCreating(true)}>
-                    Add your first donor
-                  </button>
+                  manages && (
+                    <button className="solid" onClick={() => setCreating(true)}>
+                      {t('Add your first donor')}
+                    </button>
+                  )
                 )}
               </div>
             )}
@@ -342,16 +339,16 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
           <footer className="directory-footer">
             <span role="status">
               {busy
-                ? 'Updating…'
+                ? t('Updating…')
                 : rows.length
-                  ? 'Showing ' + start + '–' + (start + rows.length - 1)
-                  : '0 results'}
-              {sort ? ' · Sorted on this page' : ''}
+                  ? t('Showing {from}–{to}', { from: start, to: start + rows.length - 1 })
+                  : t('Nothing found.')}
+              {sort ? ' · ' + t('Sorted on this page') : ''}
             </span>
             <label>
-              Rows per page
+              {t('Rows per page')}
               <select
-                aria-label="Rows per page"
+                aria-label={t('Rows per page')}
                 value={limit}
                 onChange={(e) => {
                   setLimit(Number(e.target.value))
@@ -366,16 +363,16 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
             <div className="donor-pagination">
               <button
                 className="directory-btn"
-                aria-label="Previous page"
+                aria-label={t('Previous page')}
                 disabled={busy || page === 1}
                 onClick={() => changePage(history.slice(0, -1))}
               >
                 <ChevronLeft size={17} />
               </button>
-              <span>Page {page}</span>
+              <span>{t('Page {page}', { page })}</span>
               <button
                 className="directory-btn"
-                aria-label="Next page"
+                aria-label={t('Next page')}
                 disabled={busy || !nextCursor}
                 onClick={() => {
                   if (nextCursor) changePage([...history, nextCursor])
@@ -400,9 +397,16 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                 donors: sample.donors.map((d) => (d.id === updated.id ? updated : d)),
               })
             setNotice(
-              change.mode === 'edit'
-                ? 'Saved changes to ' + updated.name + '.'
-                : updated.name + (updated.status === 'ACTIVE' ? ' is active again.' : ' is now inactive.'),
+              t(
+                change.mode === 'edit'
+                  ? 'Saved changes to {name}.'
+                  : change.mode === 'pin'
+                    ? '{name} has a new temporary PIN.'
+                    : updated.status === 'ACTIVE'
+                      ? '{name} is active again.'
+                      : '{name} is now inactive.',
+                { name: updated.name },
+              ),
             )
             setChange(null)
             setHistory([])
@@ -418,10 +422,10 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
               <span>
                 <PackagePlus size={22} />
               </span>
-              Add Galla
+              {t('Add Galla')}
             </>
           }
-          description={assignment.donor.name}
+          description={assignment.name}
           close={() => {
             if (!assignBusy) setAssignment(null)
           }}
@@ -432,15 +436,11 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
               e.preventDefault()
               if (assignBusy) return
               const boxes = readBoxes(new FormData(e.currentTarget))
-              if (new Set(boxes.map((b) => b.placeType)).size !== boxes.length) {
-                setAssignError('Choose a different type for each Galla.')
-                return
-              }
               setAssignBusy(true)
               setAssignError('')
               try {
-                const d = assignment.donor
-                const { saved, error } = await saveBoxes(d, boxes, sample, user.id)
+                const d = assignment
+                const { saved, error } = await saveBoxes(d, boxes, sample, user.id, t)
                 if (saved.length) {
                   if (sample) {
                     const old = sample.summaries[d.id] ?? { lifetimeTotal: 0, gallas: [] }
@@ -448,7 +448,11 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                       ...sample,
                       donors: sample.donors.map((item) =>
                         item.id === d.id
-                          ? { ...item, activeGallas: item.activeGallas + saved.length }
+                          ? {
+                              ...item,
+                              number: item.number ?? parseInt(saved[0].displayCode),
+                              activeGallas: item.activeGallas + saved.length,
+                            }
                           : item,
                       ),
                       summaries: {
@@ -459,23 +463,23 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                   }
                   setVersion((v) => v + 1)
                   setNotice(
-                    'Added ' +
-                      saved.map((b) => b.displayCode).join(', ') +
-                      ' to ' +
-                      d.name +
-                      '. ' +
-                      error,
+                    t('Added {codes} to {name}.', {
+                      codes: saved.map((b) => b.displayCode).join(', '),
+                      name: d.name,
+                    }) + (error ? ' ' + error : ''),
                   )
                 }
                 if (!error || saved.length) setAssignment(null)
                 else setAssignError(error)
+              } catch {
+                setAssignError(t('Check the donor’s assigned Gallas before retrying.'))
               } finally {
                 setAssignBusy(false)
               }
             }}
           >
             <fieldset disabled={assignBusy}>
-              <BoxFields preview={!!sample} actor={user.id} number={assignment.number} />
+              <BoxFields sample={sample} actor={user.id} donor={assignment} />
             </fieldset>
             {assignError && <p role="alert">{assignError}</p>}
             <div className="donor-buttons">
@@ -485,16 +489,16 @@ export function DonorsApp({ sample: initial, add, galla = false }: Props) {
                 disabled={assignBusy}
                 onClick={() => setAssignment(null)}
               >
-                Cancel
+                {t('Cancel')}
               </button>
               <button className="solid" disabled={assignBusy}>
-                {assignBusy ? 'Saving…' : 'Save Gallas'}
+                {t(assignBusy ? 'Saving…' : 'Save Gallas')}
               </button>
             </div>
           </form>
         </Modal>
       )}
-      {creating && (
+      {creating && manages && (
         <AddDonor
           actor={user.id}
           added={(donor, boxes) => {

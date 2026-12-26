@@ -39,9 +39,7 @@ export default async function LoginPage({
           </div>
         </div>
         <StaffSignIn
-          destination={
-            next && returnPaths.includes(next) ? next : undefined
-          }
+          destination={next && returnPaths.includes(next) ? next : undefined}
           notice={notices.get(reason ?? '')}
           allowPreview={previewEnabled()}
         />

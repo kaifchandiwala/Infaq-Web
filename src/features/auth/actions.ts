@@ -45,10 +45,7 @@ export async function signIn(_previous: string, form: FormData): Promise<string>
     }
   }
   const next = form.get('next')
-  redirect(
-    typeof next === 'string' && returnPaths.includes(next) ? next : '/',
-    RedirectType.replace,
-  )
+  redirect(typeof next === 'string' && returnPaths.includes(next) ? next : '/', RedirectType.replace)
 }
 export async function signOut() {
   let reason = 'signed-out'

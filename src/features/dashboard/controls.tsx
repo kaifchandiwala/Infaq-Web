@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { currentMonth, period, shift } from '@/lib/format'
+import { useT } from '@/i18n/provider'
+import { currentMonth, shift } from '@/lib/format'
 import type { Detail } from './summary'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 
 export function MonthPicker({ month, change }: { month: string; change: (month: string) => void }) {
+  const t = useT()
   const [year, setYear] = useState(Number(month.slice(0, 4)))
   const now = currentMonth()
   return (
     <>
       <div className="flex items-center justify-between mb-3">
         <button
-          aria-label="Previous year"
+          aria-label={t('Previous year')}
           className="icon-btn"
           onClick={() => setYear(year - 1)}
           disabled={year <= 1001}
@@ -20,7 +22,7 @@ export function MonthPicker({ month, change }: { month: string; change: (month: 
         <strong>{year}</strong>
         <button
           className="icon-btn"
-          aria-label="Next year"
+          aria-label={t('Next year')}
           disabled={year >= Number(now.slice(0, 4))}
           onClick={() => setYear(year + 1)}
         >
@@ -32,7 +34,7 @@ export function MonthPicker({ month, change }: { month: string; change: (month: 
           const m = year + '-' + String(i + 1).padStart(2, '0')
           return (
             <button key={m} disabled={m > now} aria-pressed={month === m} onClick={() => change(m)}>
-              {period(m, true)}
+              {t.period(m, true)}
             </button>
           )
         })}
@@ -49,6 +51,7 @@ export function Range({
   to: string
   apply: (from: string, to: string) => void
 }) {
+  const t = useT()
   const [end, setEnd] = useState(to)
   return (
     <form
@@ -58,9 +61,9 @@ export function Range({
         apply(String(new FormData(e.currentTarget).get('start')), end)
       }}
     >
-      <p>Choose up to 12 months for the trend chart.</p>
+      <p>{t('Choose up to 12 months for the trend chart.')}</p>
       <label>
-        From
+        {t('From')}
         <input
           type="month"
           required
@@ -71,7 +74,7 @@ export function Range({
         />
       </label>
       <label>
-        To
+        {t('To')}
         <input
           type="month"
           required
@@ -80,30 +83,31 @@ export function Range({
           onChange={(e) => setEnd(e.target.value)}
         />
       </label>
-      <button className="solid">Apply range</button>
+      <button className="solid">{t('Apply range')}</button>
     </form>
   )
 }
 export function SearchPanel({ items, open }: { items: Detail[]; open: (d: Detail) => void }) {
+  const t = useT()
   const [term, setTerm] = useState('')
-  const results = items.filter((item) => item.title.toLowerCase().includes(term.trim().toLowerCase()))
+  const results = items.filter((item) => t(item.title).toLowerCase().includes(term.trim().toLowerCase()))
   return (
     <div className="form">
       <input
         type="search"
-        aria-label="Search dashboard"
-        placeholder="Find a metric, fund or collector"
+        aria-label={t('Search dashboard')}
+        placeholder={t('Find a total, fund or collector')}
         value={term}
         onChange={(e) => setTerm(e.target.value)}
       />
       <div className="info">
         {results.map((v, i) => (
           <button key={i} onClick={() => open(v)}>
-            {v.title}
-            <b>{v.value}</b>
+            {t(v.title)}
+            <b>{t(v.value)}</b>
           </button>
         ))}
-        {!results.length && <p>No matching dashboard items.</p>}
+        {!results.length && <p>{t('Nothing found.')}</p>}
       </div>
     </div>
   )

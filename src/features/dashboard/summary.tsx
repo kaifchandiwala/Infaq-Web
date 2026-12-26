@@ -16,14 +16,18 @@ import {
   ReceiptText,
   type LucideIcon,
 } from 'lucide-react'
-import { currentMonth, number, period, rupees, shift } from '@/lib/format'
-import { percent, type Dashboard, type Counts } from './model'
+import { useT } from '@/i18n/provider'
+import type { T } from '@/i18n/translate'
+import { can } from '@/lib/routes'
+import { currentMonth, number, rupees, shift } from '@/lib/format'
+import { percent, type Dashboard, type Counts, type Staff } from './model'
 import { Hint } from '@/components/ui/dialog'
 
 export type Detail = { title: string; value: string; note: string; icon: LucideIcon; tone: string }
 const show = (v: number | null, currency = false) =>
   v === null ? 'Unavailable' : currency ? rupees(v) : number(v)
-export function indicators(d: Dashboard, month: string): Detail[] {
+/** Titles stay English here because they also identify the item; they are translated on screen. */
+export function indicators(d: Dashboard, month: string, t: T): Detail[] {
   const { counts: c } = d
   const pending = percent(c.pending, c.activeGallas)
   const comparison = d.previous ? +(((d.total - d.previous) / d.previous) * 100).toFixed(1) : null
@@ -33,70 +37,72 @@ export function indicators(d: Dashboard, month: string): Detail[] {
       value: rupees(d.total),
       note:
         comparison === null
-          ? 'Selected month'
+          ? t('Selected month')
           : (comparison >= 0 ? '↑ ' : '↓ ') +
-            Math.abs(comparison) +
-            '% vs ' +
-            period(shift(month, -1), true),
+            t('{n}% vs {month}', {
+              n: Math.abs(comparison),
+              month: t.period(shift(month, -1), true),
+            }),
       icon: Coins,
       tone: 'green',
     },
     {
       title: 'Active Gallas',
       value: number(c.activeGallas),
-      note: 'Eligible this month',
+      note: t('Eligible this month'),
       icon: Box,
       tone: 'purple',
     },
     {
       title: 'Pending Gallas',
       value: number(c.pending),
-      note: pending === null ? 'Awaiting visits' : pending + '% of total',
+      note: pending === null ? t('Awaiting visits') : t('{n}% of total', { n: pending }),
       icon: Clock3,
       tone: 'gold',
     },
     {
       title: 'Current Month Cash',
       value: rupees(d.currentCash),
-      note: 'Collected this month (' + period(currentMonth(), true) + ')',
+      note: t('Collected this month ({month})', { month: t.period(currentMonth(), true) }),
       icon: Banknote,
       tone: 'green',
     },
   ]
 }
-export function attention(d: Dashboard): Detail[] {
+export function attention(d: Dashboard, t: T): Detail[] {
   return [
     {
       title: 'Open Complaints',
       value: number(d.issues),
-      note: 'All open and in-review donor issues across months.',
+      note: t('Complaints of all months that are not answered yet.'),
       icon: MessageSquareWarning,
       tone: 'red',
     },
     {
       title: 'Unverified Handovers',
       value: show(d.unverified),
-      note: 'Cash submitted for this period and still awaiting confirmation.',
+      note: t('Cash given in this month that nobody has confirmed yet.'),
       icon: HandCoins,
       tone: 'gold',
     },
     {
       title: 'Pending Gallas',
       value: number(d.counts.pending),
-      note: 'Eligible Gallas without a visit record for this period.',
+      note: t('Gallas without an entry for this month.'),
       icon: CalendarClock,
       tone: 'gold',
     },
     {
       title: 'Outstanding Cash',
       value: show(d.outstanding, true),
-      note: 'Sum of outstanding balances by collector. Only verified handovers reduce the balance.',
+      note: t('Cash still with collectors. It goes down when a Head or the Admin confirms it.'),
       icon: TriangleAlert,
       tone: 'red',
     },
   ]
 }
 export function Stats({ items, open }: { items: Detail[]; open: (detail: Detail) => void }) {
+  const t = useT()
   return (
     <div className="stats">
       {items.map((item) => {
@@ -108,8 +114,8 @@ export function Stats({ items, open }: { items: Detail[]; open: (detail: Detail)
               <Icon />
             </span>
             <span className="stat-content">
-              <span>{title}</span>
-              <strong className={value.length > 9 ? 'long' : ''}>{value}</strong>
+              <span>{t(title)}</span>
+              <strong className={value.length > 9 ? 'long' : ''}>{t(value)}</strong>
               <small>
                 {arrow && (note[0] === '↑' ? <ArrowUp /> : <ArrowDown />)}
                 {arrow ? note.slice(2) : note}
@@ -122,15 +128,20 @@ export function Stats({ items, open }: { items: Detail[]; open: (detail: Detail)
   )
 }
 export function Progress({ counts: c }: { counts: Counts }) {
+  const t = useT()
   const done = c.collected + c.empty
   const valid = done + c.closed + c.pending === c.activeGallas
   const pct = valid ? percent(done, c.activeGallas) : null
   return (
     <section className="panel progress-card">
       <h2>
-        Monthly Collection Progress{' '}
-        <Hint label="Completed visits include collected and empty Gallas. Pending counts only Gallas with no recorded visit.">
-          <button aria-label="Completion calculation">
+        {t('Monthly Collection Progress')}{' '}
+        <Hint
+          label={t(
+            'Completed visits include collected and empty Gallas. Pending counts only Gallas with no recorded visit.',
+          )}
+        >
+          <button aria-label={t('Completion calculation')}>
             <Info size={14} />
           </button>
         </Hint>
@@ -138,27 +149,36 @@ export function Progress({ counts: c }: { counts: Counts }) {
       <div className="completion">
         <span>
           {!valid
-            ? 'Historical counts need reconciliation'
+            ? t('Counts are not complete for this month')
             : c.activeGallas
-              ? number(done) + ' of ' + number(c.activeGallas) + ' Gallas completed'
-              : 'No eligible Gallas this month'}
+              ? t('{done} of {all} Gallas completed', {
+                  done: number(done),
+                  all: number(c.activeGallas),
+                })
+              : t('No eligible Gallas this month')}
         </span>
         <strong>{pct === null ? '—' : pct + '%'}</strong>
       </div>
       <div
         className="track"
         role="progressbar"
-        aria-label="Collection completion"
+        aria-label={t('Monthly Collection Progress')}
         aria-valuenow={pct ?? undefined}
       >
         <div style={{ width: (pct ?? 0) + '%' }} />
       </div>
       <div className="breakdown">
-        {(['collected', 'empty', 'pending'] as const).map((key) => (
+        {(
+          [
+            ['collected', 'Collected'],
+            ['empty', 'Empty'],
+            ['pending', 'Pending'],
+          ] as const
+        ).map(([key, label]) => (
           <div key={key}>
             <span>
               <i className={key} />
-              {key}
+              {t(label)}
             </span>
             <b>{number(c[key])}</b>
           </div>
@@ -167,26 +187,22 @@ export function Progress({ counts: c }: { counts: Counts }) {
     </section>
   )
 }
-/** label, icon, tone, destination, and whether a Collector-only account sees it. */
+/** label, icon, tone, destination, and whether it needs access to donors. */
 const actions: [string, LucideIcon, string, string, boolean][] = [
-  ['Add Donor', UserRoundPlus, 'primary', '/donors?add=1', false],
-  ['Add Galla', PackagePlus, 'green', '/donors?galla=1', false],
-  ['Record Collection', ReceiptText, 'gold', '/collections', true],
+  ['Add Donor', UserRoundPlus, 'primary', '/donors?add=1', true],
+  ['Add Galla', PackagePlus, 'green', '/donors?galla=1', true],
+  ['Record Collection', ReceiptText, 'gold', '/collections', false],
 ]
-export function Shortcuts({
-  personal = false,
-  preview = false,
-}: {
-  personal?: boolean
-  preview?: boolean
-}) {
+export function Shortcuts({ user, preview = false }: { user: Staff; preview?: boolean }) {
+  const t = useT()
   const router = useRouter()
+  const manage = can(user, 'MANAGE_DONORS')
   return (
-    <section className={personal ? 'panel shortcuts personal' : 'panel shortcuts'}>
-      <h2>Quick Actions</h2>
+    <section className={!manage ? 'panel shortcuts personal' : 'panel shortcuts'}>
+      <h2>{t('Quick Actions')}</h2>
       <div>
         {actions
-          .filter(([, , , , collector]) => !personal || collector)
+          .filter(([, , , , donors]) => manage || !donors)
           .map(([label, Icon, tone, path]) => (
             <button
               key={label}
@@ -196,7 +212,7 @@ export function Shortcuts({
               className={tone}
             >
               <Icon />
-              {label}
+              {t(label)}
             </button>
           ))}
       </div>

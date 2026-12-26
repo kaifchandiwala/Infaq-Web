@@ -1,4 +1,3 @@
-export const locales = { en: 'ltr', hi: 'ltr', gu: 'ltr', ur: 'rtl' } as const
 export const zone = 'Asia/Kolkata'
 export function currentMonth() {
   return new Intl.DateTimeFormat('sv-SE', { year: 'numeric', month: '2-digit', timeZone: zone }).format(
@@ -8,13 +7,6 @@ export function currentMonth() {
 export function shift(month: string, offset: number) {
   const [year, m] = month.split('-').map(Number)
   return new Date(Date.UTC(year, m - 1 + offset, 1)).toISOString().slice(0, 7)
-}
-export function period(month: string, short = false) {
-  return new Date(month + '-01T00:00:00Z').toLocaleDateString('en-IN', {
-    month: short ? 'short' : 'long',
-    year: short ? undefined : 'numeric',
-    timeZone: zone,
-  })
 }
 export const number = (v: number) => v.toLocaleString('en-IN')
 export const rupees = (v: number) => '₹' + number(v)

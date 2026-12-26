@@ -16,6 +16,7 @@ import { Modal, Tooltips } from '@/components/ui/dialog'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
 import { canAccess, pageFor, pages, type PageName } from '@/lib/routes'
 import { NoAccess } from '@/components/ui/states'
+import { LanguageChoice, useT } from '@/i18n/provider'
 import { Sidebar } from './navigation'
 import { Header, type DashboardControls } from './header'
 
@@ -41,6 +42,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
 }
 
 export function usePortalExit(preview: boolean) {
+  const t = useT()
   const [state, setState] = useState<'ready' | 'leaving' | 'failed'>('ready')
   async function logout() {
     setState('leaving')
@@ -61,10 +63,10 @@ export function usePortalExit(preview: boolean) {
     ) : state === 'failed' ? (
       <div className="gate">
         <div className="panel form">
-          <h2>Sign-out interrupted</h2>
-          <p role="alert">Check your connection and retry.</p>
+          <h2>{t('Sign-out interrupted')}</h2>
+          <p role="alert">{t('Check your connection and try again.')}</p>
           <button className="solid" onClick={logout}>
-            Retry sign out
+            {t('Retry sign out')}
           </button>
         </div>
       </div>
@@ -106,6 +108,7 @@ export function PortalFrame({
   )
 }
 function Shell({ children }: { children: ReactNode }) {
+  const t = useT()
   const [identity, identify] = useState<Identity | null>(null)
   const preview = identity?.preview ?? false
   const { logout, exit } = usePortalExit(preview)
@@ -177,27 +180,28 @@ function Shell({ children }: { children: ReactNode }) {
               ))}
           </div>
           {popup === 'menu' && (
-            <Modal title="Navigation" drawer close={close}>
+            <Modal title={t('Navigation')} drawer close={close}>
               {nav(true)}
             </Modal>
           )}
           {identity && popup === 'account' && (
-            <Modal title="My Profile" close={close}>
+            <Modal title={t('My Profile')} close={close}>
               <div className="form">
                 <h3>{identity.user.name}</h3>
                 <p>
-                  {roleName(identity.user)}
-                  {preview ? ' · Sample account' : ''}
+                  {t(roleName(identity.user))}
+                  {preview ? ' · ' + t('Sample account') : ''}
                 </p>
+                <LanguageChoice />
                 {current !== 'My Profile' && (
                   <button className="ghost" onClick={() => navigate('My Profile')}>
                     <UserRound size={16} />
-                    Open my profile
+                    {t('Open my profile')}
                   </button>
                 )}
                 <button className="solid" onClick={logout}>
                   <LogOut />
-                  {preview ? 'Staff sign in' : 'Sign out'}
+                  {t(preview ? 'Staff sign in' : 'Sign out')}
                 </button>
               </div>
             </Modal>

@@ -2,6 +2,7 @@
 import axios from 'axios'
 import { z } from 'zod'
 import { redirect } from 'next/navigation'
+import { readFunds } from '@/services/funds'
 import { clearSession, session, status } from '@/services/staff'
 
 const result = z.object({
@@ -19,6 +20,7 @@ const result = z.object({
       collectedAt: z.string(),
       funds: z.array(z.object({ code: z.string(), amount: z.number() })),
       hasOpenIssue: z.boolean(),
+      cashStatus: z.enum(['IN_HAND', 'WAITING', 'RECEIVED']).nullable(),
     }),
   ),
   summary: z.object({ count: z.number(), totalAmount: z.number() }),
@@ -52,6 +54,7 @@ const pendingLookupResult = z.object({
       area: z.string(),
       collectorName: z.string().nullable(),
       monthStatus: z.enum(['PENDING', 'CLOSED']),
+      canRecord: z.boolean(),
     }),
   ),
 })
@@ -68,7 +71,13 @@ const recordedCollection = z.object({
   revision: z.number(),
 })
 
-export async function listCollections(month: string, state: string, q: string, cursor?: string) {
+export async function listCollections(
+  month: string,
+  state: string,
+  cash: string,
+  q: string,
+  cursor?: string,
+) {
   const params = {
     limit: 15,
     month: z
@@ -79,12 +88,22 @@ export async function listCollections(month: string, state: string, q: string, c
       .enum(['COLLECTED', 'EMPTY', 'CLOSED'])
       .optional()
       .parse(state || undefined),
+    cash: z
+      .enum(['IN_HAND', 'WAITING', 'RECEIVED'])
+      .optional()
+      .parse(cash || undefined),
     q: z.string().trim().max(100).parse(q) || undefined,
     cursor: z.string().max(512).optional().parse(cursor),
   }
   try {
     const auth = await session()
-    if (auth) return { user: auth.user, ...(await auth.read('collections', result, params)) }
+    if (auth) {
+      const [page, funds] = await Promise.all([
+        auth.read('collections', result, params),
+        readFunds(auth.read),
+      ])
+      return { user: auth.user, funds, ...page }
+    }
   } catch (error) {
     if (status(error) !== 401) throw new Error('Could not load collections.')
   }
@@ -94,23 +113,20 @@ export async function listCollections(month: string, state: string, q: string, c
 
 export async function lookupActiveBoxes(search: string) {
   const q = z.string().trim().max(100).parse(search)
-  const code = /^(\d{1,9})(?:\/([a-z0-9_]+))?$/i.exec(q)
   try {
     const auth = await session()
     if (!auth) redirect('/login?next=/collections')
     return await auth.read('gallas', boxLookupResult, {
       limit: 10,
       status: 'ACTIVE',
-      ...(code
-        ? { number: Number(code[1]), placeType: code[2]?.toUpperCase() }
-        : { q: q || undefined }),
+      q: q || undefined,
     })
   } catch (error) {
     if (status(error) === 401) {
       await clearSession()
       redirect('/login?next=/collections')
     }
-    throw new Error('Could not search active Sadka boxes.')
+    throw new Error('Could not search the boxes.')
   }
 }
 
@@ -128,7 +144,7 @@ export async function listPendingBoxes(month: string) {
       await clearSession()
       redirect('/login?next=/collections')
     }
-    throw new Error('Could not load pending Sadka boxes.')
+    throw new Error('Could not load pending boxes.')
   }
 }
 
@@ -163,8 +179,7 @@ export async function recordBoxCollection(input: {
       redirect('/login?next=/collections')
     }
     if (axios.isAxiosError(error)) {
-      const msg = (error.response?.data as { error?: { message?: string } } | undefined)?.error
-        ?.message
+      const msg = (error.response?.data as { error?: { message?: string } } | undefined)?.error?.message
       return { ok: false as const, message: msg ?? 'Could not save this box entry.' }
     }
     return { ok: false as const, message: 'Could not save this box entry.' }

@@ -3,8 +3,11 @@ export type Staff = {
   id: string
   name: string
   roles: { admin: boolean; head: boolean; collector: boolean }
+  /** Access switched on by the Admin, read from the server with every request. */
+  permissions: string[]
 }
-export const supervisor = (user: Staff) => user.roles.admin || user.roles.head
+/** Sees the masjid's totals; everyone else sees their own work. */
+export const supervisor = (user: Staff) => user.permissions.includes('VIEW_REPORTS')
 export const roleName = (user: Staff) =>
   user.roles.admin ? 'Administrator' : user.roles.head ? 'Head' : 'Collector'
 export type Visit = {
@@ -37,7 +40,7 @@ export type Dashboard = {
   outstanding: number | null
   issues: number
   unverified: number | null
-  funds: { code: string; name: string; amount: number }[]
+  funds: { code: string; name: string; amount: number; labels?: Record<string, string | undefined> }[]
   trend: { month: string; totalAmount: number }[] | null
   previous: number | null
   collectors: Collector[] | null

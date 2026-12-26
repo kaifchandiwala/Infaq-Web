@@ -1,5 +1,7 @@
 # API integration matrix
 
+> Written before migration 008. Access is now decided by `permissions`, not only by role. The current list of routes is in the backend's `docs/staff-api.md`.
+
 Source of truth is the local Infaq-backend/src/modules/staff router and its implementations. All relative paths below start at /v1/staff. A = Admin, S = Admin or Head, T = any staff role with collector scoping where applicable. Roles are additive booleans under roles.admin, roles.head and roles.collector. The backend rechecks the session and active user in PostgreSQL. Success is direct JSON or 204. Errors use error.code, message and optional details. List cursors are opaque.
 
 The organization Dashboard uses /me and four reads in parallel. These are /dashboard, /reports/summary, /fund-types and /handovers. Trend presets reuse the rolling 12-month summary. A custom range outside that period requests /reports/summary separately after identity verification. The collector-only view uses /me, /pending-gallas and /handovers. The broader inventory below covers future pages too.

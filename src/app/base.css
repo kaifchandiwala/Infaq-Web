@@ -261,7 +261,9 @@ svg {
   flex: none;
   border-radius: 50%;
   background: #fffdf4;
-  box-shadow: 0 0 0 1.5px #ddbd7b, 0 3px 9px #072a2226;
+  box-shadow:
+    0 0 0 1.5px #ddbd7b,
+    0 3px 9px #072a2226;
 }
 .brand-logo img {
   width: 100%;

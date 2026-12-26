@@ -1,6 +1,7 @@
 import { useState, useRef, type FormEvent } from 'react'
 import { CheckCircle2, LoaderCircle, Plus, UserRound, UserRoundPlus, ShieldCheck } from 'lucide-react'
 import { Modal } from '@/components/ui/dialog'
+import { useT } from '@/i18n/provider'
 import { createDonor } from './actions'
 import { registration, type Sample, formatMobile, type Donor } from './model'
 
@@ -13,11 +14,17 @@ type Props = {
   close: () => void
 }
 export function AddDonor({ actor, sample, added, close }: Props) {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   const submitting = useRef(false)
   const [error, setError] = useState('')
   const [fields, setFields] = useState<Record<string, string>>({})
-  const [success, setSuccess] = useState<{ name: string; mobile: string; pin: string } | null>(null)
+  const [success, setSuccess] = useState<{
+    name: string
+    mobile: string
+    pin: string
+    codes: string
+  } | null>(null)
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (submitting.current) return
@@ -54,16 +61,21 @@ export function AddDonor({ actor, sample, added, close }: Props) {
     let boxes: BoxInput[]
     try {
       boxes = readBoxes(values)
-      if (new Set(boxes.map((b) => b.placeType)).size !== boxes.length) throw Error()
     } catch {
-      setError('Enter a valid Galla number, a different type for each Galla, and its area and address.')
+      setError('Enter the type, area and address of each Galla. The number can stay empty.')
       return
     }
     async function finish(donor: Donor, pin: string) {
-      const { saved, error } = await saveBoxes(donor, boxes, sample, actor)
+      const { saved, error } = await saveBoxes(donor, boxes, sample, actor, t)
       setError(error)
-      setSuccess({ name: donor.name, mobile: donor.mobile, pin })
-      added({ ...donor, activeGallas: saved.length }, saved)
+      setSuccess({
+        name: donor.name,
+        mobile: donor.mobile,
+        pin,
+        codes: saved.map((box) => box.displayCode).join(', '),
+      })
+      const number = saved.length ? parseInt(saved[0].displayCode) : null
+      added({ ...donor, number, activeGallas: saved.length }, saved)
     }
     submitting.current = true
     setBusy(true)
@@ -76,6 +88,7 @@ export function AddDonor({ actor, sample, added, close }: Props) {
         const donor: Donor = {
           ...input,
           id: 'sample-' + Math.random().toString(16).slice(2),
+          number: null,
           status: 'ACTIVE',
           activeGallas: 0,
           createdAt: new Date().toISOString(),
@@ -102,25 +115,34 @@ export function AddDonor({ actor, sample, added, close }: Props) {
   }
   if (success)
     return (
-      <Modal title="Donor added" close={close}>
+      <Modal title={t('Donor added')} close={close}>
         <div className="donor-success">
           {error && (
-            <p role="alert">Donor registered. {error} Open this donor to add the remaining Gallas.</p>
+            <p role="alert">
+              {t('Donor registered.')} {error} {t('Open this donor to add the remaining Gallas.')}
+            </p>
           )}
           <CheckCircle2 size={40} />
           <h3>{success.name}</h3>
           <p>{formatMobile(success.mobile)}</p>
+          {success.codes && (
+            <p>
+              {t('Galla number')}: <b>{success.codes}</b>
+            </p>
+          )}
           <div className="donor-pin">
-            <span>{sample ? 'Sample PIN' : 'Temporary PIN'}</span>
+            <span>{t(sample ? 'Sample PIN' : 'Temporary PIN')}</span>
             <strong>{success.pin}</strong>
           </div>
           <p>
-            {sample
-              ? 'This example is only in this preview. No account was created.'
-              : 'Share this PIN privately with the donor. It is shown only here and must be changed at first sign-in.'}
+            {t(
+              sample
+                ? 'This example is only in this preview. No account was created.'
+                : 'Share this PIN privately with the donor. It is shown only here and must be changed at first sign-in.',
+            )}
           </p>
           <button className="solid" onClick={close}>
-            Done
+            {t('Done')}
           </button>
         </div>
       </Modal>
@@ -133,14 +155,14 @@ export function AddDonor({ actor, sample, added, close }: Props) {
           <span>
             <UserRoundPlus size={22} />
           </span>
-          Add Donor
+          {t('Add Donor')}
         </>
       }
-      description={
+      description={t(
         sample
           ? 'Preview only. Changes clear when you leave or refresh.'
-          : 'Register a donor for access to the Infaq app.'
-      }
+          : 'Register a donor for access to the Infaq app.',
+      )}
       close={() => {
         if (!busy) close()
       }}
@@ -155,8 +177,8 @@ export function AddDonor({ actor, sample, added, close }: Props) {
         ).map(([name, label, placeholder]) => (
           <div key={name} className={name === 'name' ? undefined : 'phone-field'}>
             <label htmlFor={'new-' + name}>
-              {label}
-              {name === 'altMobile' && <small> (optional)</small>}
+              {t(label)}
+              {name === 'altMobile' && <small> {t('(optional)')}</small>}
             </label>
             <div className="donor-control">
               {name === 'name' ? <UserRound size={17} /> : <span>+91</span>}
@@ -165,7 +187,7 @@ export function AddDonor({ actor, sample, added, close }: Props) {
                 id={'new-' + name}
                 type={name === 'name' ? 'text' : 'tel'}
                 maxLength={name === 'name' ? 100 : 20}
-                placeholder={placeholder}
+                placeholder={t(placeholder)}
                 required={name !== 'altMobile'}
                 readOnly={busy}
                 aria-invalid={!!fields[name]}
@@ -180,28 +202,30 @@ export function AddDonor({ actor, sample, added, close }: Props) {
             </div>
             {fields[name] && (
               <p role="alert" id={name + '-err'}>
-                {fields[name]}
+                {t(fields[name])}
               </p>
             )}
           </div>
         ))}
-        <BoxFields actor={actor} preview={!!sample} />
+        <BoxFields actor={actor} sample={sample} />
         <div className="donor-tip">
           <ShieldCheck size={19} />
           <span>
-            {sample
-              ? 'A sample PIN will appear after you add the donor.'
-              : 'The temporary PIN appears only once. Share it privately with the donor.'}
+            {t(
+              sample
+                ? 'A sample PIN will appear after you add the donor.'
+                : 'The temporary PIN appears only once. Share it privately with the donor.',
+            )}
           </span>
         </div>
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{t.message(error)}</p>}
         <div className="donor-buttons">
           <button type="button" className="directory-btn" onClick={close} disabled={busy}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="solid" type="submit" disabled={busy}>
             {busy ? <LoaderCircle className="animate-spin" /> : <Plus />}
-            {busy ? 'Adding…' : 'Add Donor'}
+            {t(busy ? 'Adding…' : 'Add Donor')}
           </button>
         </div>
       </form>
