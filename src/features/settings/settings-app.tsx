@@ -265,11 +265,18 @@ function ItemDialog({
       >
         <label>
           {t('Name in English')}
-          <input value={en} maxLength={60} disabled={busy} onChange={(e) => setEn(e.target.value)} />
+          <input
+            placeholder={t('e.g. Warehouse')}
+            value={en}
+            maxLength={60}
+            disabled={busy}
+            onChange={(e) => setEn(e.target.value)}
+          />
         </label>
         <label>
           {t('Name in Hindi')}
           <input
+            placeholder={t('e.g. गोदाम')}
             lang="hi"
             value={hi}
             maxLength={60}

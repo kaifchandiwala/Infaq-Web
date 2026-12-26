@@ -439,6 +439,7 @@ function MemberDialog({
         <label>
           {t('Full name')}
           <input
+            placeholder={t('Enter full name')}
             value={name}
             maxLength={100}
             disabled={busy || (editing && !admin)}
@@ -524,6 +525,7 @@ function MemberDialog({
             <small>{t('At least 10 characters, with letters and numbers')}</small>
             <div className="two">
               <input
+                placeholder={t('Enter password')}
                 type="text"
                 autoComplete="off"
                 spellCheck={false}

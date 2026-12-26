@@ -542,3 +542,10 @@
   border-radius: 9px;
   font-size: 16px;
 }
+
+/* The filters and buttons get all the room beside the title, so they stay on one line.
+   Where that is not enough, the whole group moves below the title. */
+.gallas-directory header > .toolbar {
+  flex: 1 1 640px;
+  justify-content: flex-end;
+}

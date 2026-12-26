@@ -152,7 +152,13 @@ function Details({ change: { mode, donor }, preview, actor, close, saved }: Prop
           <fieldset disabled={busy}>
             <label>
               {t('Full name')}
-              <input required maxLength={100} name="name" defaultValue={donor.name} />
+              <input
+                placeholder={t('Enter full name')}
+                required
+                maxLength={100}
+                name="name"
+                defaultValue={donor.name}
+              />
             </label>
             <label>
               {t('Alternate mobile')} {t('(optional)')}

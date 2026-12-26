@@ -132,6 +132,7 @@ export function GiveDialog({
             <label>
               {t('Note (optional)')}
               <input
+                placeholder={t('e.g. Cash given at the masjid office')}
                 value={notes}
                 maxLength={300}
                 disabled={busy}
@@ -216,6 +217,7 @@ export function AnswerDialog({
             <label>
               {t('Amount counted (₹)')}
               <input
+                placeholder={t('Enter the counted amount')}
                 inputMode="numeric"
                 value={counted}
                 disabled={busy}
@@ -233,6 +235,7 @@ export function AnswerDialog({
           <label>
             {t(refuse ? 'Why was it not received?' : 'Why is the amount different?')}
             <textarea
+              placeholder={t('Write the reason')}
               value={note}
               maxLength={300}
               disabled={busy}

@@ -14,7 +14,6 @@ export function readBoxes(form: FormData) {
   return form.getAll('boxType').map((placeType, i) =>
     boxInput.parse({
       placeType,
-      number: form.get('boxNumber') || undefined,
       area: form.getAll('boxArea')[i],
       line: form.getAll('boxAddress')[i],
       areaType: form.getAll('areaType')[i],

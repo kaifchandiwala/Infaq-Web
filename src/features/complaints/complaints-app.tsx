@@ -248,6 +248,7 @@ function Answer({
           <label>
             {t('Answer to the donor')} <small>{t('The donor sees this in their app.')}</small>
             <textarea
+              placeholder={t('Write your answer')}
               value={reply}
               maxLength={500}
               disabled={busy}

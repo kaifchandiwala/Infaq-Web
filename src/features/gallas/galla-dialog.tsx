@@ -248,7 +248,13 @@ function Edit({ galla: g, user, types, collectors, back, changed }: Props & { ba
         <>
           <label>
             {t('Kept by')}
-            <input name="holderName" maxLength={120} disabled={busy} defaultValue={g.holderName} />
+            <input
+              placeholder={t('Enter the name of the person keeping it')}
+              name="holderName"
+              maxLength={120}
+              disabled={busy}
+              defaultValue={g.holderName}
+            />
           </label>
           <div className="two">
             <label>
@@ -271,24 +277,49 @@ function Edit({ galla: g, user, types, collectors, back, changed }: Props & { ba
           </div>
           <label>
             {t('Address')}
-            <input name="line" maxLength={200} disabled={busy} defaultValue={a.line} />
+            <input
+              placeholder={t('House or shop number, street')}
+              name="line"
+              maxLength={200}
+              disabled={busy}
+              defaultValue={a.line}
+            />
           </label>
           <div className="two">
             <label>
               {t('Area')}
-              <input name="area" maxLength={80} disabled={busy} defaultValue={a.area} />
+              <input
+                placeholder={t('e.g. Salabatpura')}
+                name="area"
+                maxLength={80}
+                disabled={busy}
+                defaultValue={a.area}
+              />
             </label>
             <label>
               {t('Landmark (optional)')}
-              <input name="landmark" maxLength={120} disabled={busy} defaultValue={a.landmark ?? ''} />
+              <input
+                placeholder={t('e.g. Near the masjid')}
+                name="landmark"
+                maxLength={120}
+                disabled={busy}
+                defaultValue={a.landmark ?? ''}
+              />
             </label>
             <label>
               {t('City (optional)')}
-              <input name="city" maxLength={60} disabled={busy} defaultValue={a.city ?? ''} />
+              <input
+                placeholder={t('e.g. Surat')}
+                name="city"
+                maxLength={60}
+                disabled={busy}
+                defaultValue={a.city ?? ''}
+              />
             </label>
             <label>
               {t('PIN code (optional)')}
               <input
+                placeholder={t('6-digit PIN code')}
                 name="pincode"
                 inputMode="numeric"
                 maxLength={6}
@@ -385,7 +416,7 @@ const endings = [
   [
     'REPLACED',
     'Give a new box',
-    'The box is lost or broken and the donor gets a new one. It gets the next letter.',
+    'The box is lost or broken and the donor gets a new one. It keeps the same code.',
   ],
   ['RETURNED', 'Returned', 'The donor gave the box back and does not want one any more.'],
   ['LOST', 'Lost', 'The box is lost and no new one is given.'],

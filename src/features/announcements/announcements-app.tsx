@@ -116,11 +116,17 @@ function Write({ close, sent }: { close: () => void; sent: (count: number) => vo
           <>
             <label>
               {t('Title')}
-              <input value={title} maxLength={140} onChange={(e) => setTitle(e.target.value)} />
+              <input
+                placeholder={t('e.g. Galla collection this Friday')}
+                value={title}
+                maxLength={140}
+                onChange={(e) => setTitle(e.target.value)}
+              />
             </label>
             <label>
               {t('Message')} <small>{t('Write it in the language your donors read.')}</small>
               <textarea
+                placeholder={t('Write your message to donors')}
                 rows={5}
                 value={body}
                 maxLength={1000}

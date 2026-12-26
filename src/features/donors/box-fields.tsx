@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
 import { useT } from '@/i18n/provider'
 import type { T } from '@/i18n/translate'
 import { attachGalla, boxOptions } from './actions'
@@ -15,7 +16,7 @@ const sampleTypes: GallaType[] = [
 ]
 const sampleNext = (sample: Sample) => Math.max(66, ...sample.donors.map((d) => d.number ?? 0)) + 1
 
-/** One donor has one number; each of their boxes gets the next letter: 25A, 25B, 25C. */
+/** One donor has one number; each of their boxes has its own type: 25/Home, 25/Shop. */
 export function BoxFields({
   sample,
   donor,
@@ -43,24 +44,32 @@ export function BoxFields({
       <legend>{t('Assigned Gallas')}</legend>
       <label>
         {t('Galla number')}
-        <input
-          name={fixed ? undefined : 'boxNumber'}
-          type="number"
-          min="1"
-          max="999999"
-          inputMode="numeric"
-          placeholder={fixed || !next ? undefined : t('Next free: {n}', { n: next })}
-          defaultValue={fixed ?? undefined}
-          readOnly={!!fixed}
-        />
+        {/* Shown for information only: the server gives the number. */}
+        <input readOnly tabIndex={-1} value={fixed ?? next ?? ''} placeholder={t('Automatic')} />
         <small className="muted-note">
           {fixed
-            ? t('This donor keeps number {n}. The new Galla gets the next letter.', { n: fixed })
-            : t('Leave empty to use the next free number. Letters A, B, C are added by themselves.')}
+            ? t('This donor keeps number {n}. Choose a type they do not have yet.', { n: fixed })
+            : t('Given automatically.')}
         </small>
       </label>
       {rows.map((key, index) => (
         <div className="box-fields-row" key={key}>
+          <div className="box-fields-head">
+            <strong>
+              <span>{index + 1}</span>
+              {t('Galla')}
+            </strong>
+            {index > 0 && (
+              <button
+                type="button"
+                aria-label={t('Remove Galla')}
+                title={t('Remove Galla')}
+                onClick={() => setRows(rows.filter((k) => k !== key))}
+              >
+                <Trash2 size={17} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <label>
             {t('Galla type')}
             <select required name="boxType" defaultValue="">
@@ -74,11 +83,16 @@ export function BoxFields({
           </label>
           <label>
             {t('Area')}
-            <input required name="boxArea" maxLength={80} />
+            <input placeholder={t('e.g. Salabatpura')} required name="boxArea" maxLength={80} />
           </label>
           <label>
             {t('Address')}
-            <input required name="boxAddress" maxLength={200} />
+            <input
+              placeholder={t('House or shop number, street')}
+              required
+              name="boxAddress"
+              maxLength={200}
+            />
           </label>
           <label>
             {t('Location')}
@@ -87,11 +101,6 @@ export function BoxFields({
               <option value="OUTSIDE_MOHALLA">{t('Outside mohalla')}</option>
             </select>
           </label>
-          {index > 0 && (
-            <button type="button" onClick={() => setRows(rows.filter((k) => k !== key))}>
-              {t('Remove Galla')}
-            </button>
-          )}
         </div>
       ))}
       {!sample && !choices.length && (

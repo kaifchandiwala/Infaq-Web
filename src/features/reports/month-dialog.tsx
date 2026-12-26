@@ -71,6 +71,7 @@ export function MonthDialog({
           <label>
             {t('Reason')}
             <textarea
+              placeholder={t('Write the reason')}
               value={reason}
               maxLength={300}
               disabled={busy}

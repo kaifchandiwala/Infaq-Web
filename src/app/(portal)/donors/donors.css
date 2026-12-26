@@ -1001,6 +1001,10 @@
 .donor-form .box-fields select {
   padding-right: 32px;
 }
+.donor-form .box-fields input[readonly] {
+  background: var(--line);
+  cursor: default;
+}
 .box-fields legend {
   font-weight: 650;
   margin-bottom: 8px;
@@ -1013,6 +1017,40 @@
   gap: 10px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.box-fields-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+}
+.box-fields-head strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.box-fields-head strong span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--line);
+  font-size: 12.5px;
+}
+.box-fields-head button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--sub);
+}
+.box-fields-head button:hover,
+.box-fields-head button:focus-visible {
+  background: var(--line);
+  color: var(--warn);
+}
 .box-fields label {
   display: grid;
   gap: 4px;
@@ -1021,4 +1059,11 @@
   .box-fields-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Keep the delete icon square: the form's text-button sizing must not apply to it. */
+.donor-form .box-fields-head button {
+  flex: none;
+  min-height: 32px;
+  padding: 0;
 }

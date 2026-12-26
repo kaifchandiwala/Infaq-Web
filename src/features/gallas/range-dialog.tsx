@@ -35,7 +35,7 @@ export function RangeDialog({
     <Modal
       className="work-modal"
       title={t('Assign by number')}
-      description={t('Example: 1 to 50 gives 1A, 1B up to 50B to one collector.')}
+      description={t('Example: 1 to 50 gives every Galla numbered 1 to 50 to one collector.')}
       close={() => !busy && close()}
     >
       <form
@@ -52,6 +52,7 @@ export function RangeDialog({
           <label>
             {t('From number')}
             <input
+              placeholder={t('e.g. 1')}
               inputMode="numeric"
               value={from}
               disabled={busy}
@@ -61,6 +62,7 @@ export function RangeDialog({
           <label>
             {t('To number')}
             <input
+              placeholder={t('e.g. 50')}
               inputMode="numeric"
               value={to}
               disabled={busy}

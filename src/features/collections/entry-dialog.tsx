@@ -210,6 +210,7 @@ function Correct({
       <label>
         {t('Reason')} <small>{t('The donor sees the corrected amount.')}</small>
         <textarea
+          placeholder={t('Write the reason')}
           value={reason}
           maxLength={500}
           disabled={busy}

@@ -145,6 +145,7 @@ function PasswordCard({ preview }: { preview: boolean }) {
         <label>
           {t('Current password')}
           <input
+            placeholder={t('Enter current password')}
             type={type}
             autoComplete="current-password"
             value={current}
@@ -155,6 +156,7 @@ function PasswordCard({ preview }: { preview: boolean }) {
         <label>
           {t('New password')} <small>{t('At least 10 characters, with letters and numbers')}</small>
           <input
+            placeholder={t('Enter new password')}
             type={type}
             autoComplete="new-password"
             value={next}
@@ -165,6 +167,7 @@ function PasswordCard({ preview }: { preview: boolean }) {
         <label>
           {t('Confirm new password')}
           <input
+            placeholder={t('Enter new password again')}
             type={type}
             autoComplete="new-password"
             value={confirm}
