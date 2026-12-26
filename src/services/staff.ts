@@ -8,6 +8,7 @@ const staff = z.object({
   name: z.string(),
   status: z.literal('ACTIVE'),
   roles: z.object({ admin: z.boolean(), head: z.boolean(), collector: z.boolean() }),
+  permissions: z.array(z.string()),
 })
 const access = 'infaq-access',
   refresh = 'infaq-refresh'
@@ -78,6 +79,8 @@ export async function session() {
     schema.parse((await client.post(path, body)).data)
   const patch = async <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
     schema.parse((await client.patch(path, body)).data)
+  const put = async <T>(path: string, schema: z.ZodType<T>, body: unknown) =>
+    schema.parse((await client.put(path, body)).data)
   const remove = async (path: string) => {
     await client.delete(path)
   }
@@ -85,10 +88,10 @@ export async function session() {
   const jwt = jar.get(access)?.value
   authorize(jwt ?? (await save(await rotate(token))))
   try {
-    return { user: await read('me', staff), read, post, patch, remove }
+    return { user: await read('me', staff), read, post, patch, put, remove }
   } catch (e) {
     if (status(e) !== 401) throw e
     authorize(await save(await rotate(token)))
-    return { user: await read('me', staff), read, post, patch, remove }
+    return { user: await read('me', staff), read, post, patch, put, remove }
   }
 }

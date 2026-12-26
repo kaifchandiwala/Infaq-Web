@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useT } from '@/i18n/provider'
 import { initials, rupees } from '@/lib/format'
 import type { Collector } from './model'
 
@@ -10,16 +11,17 @@ export function Collectors({
   items: Collector[] | null
   open: (c: Collector) => void
 }) {
+  const t = useT()
   const [expanded, setExpanded] = useState(false)
   const sorted = items?.slice().sort((a, b) => b.outstanding - a.outstanding || b.total - a.total) ?? []
   const rows = expanded ? sorted : sorted.slice(0, 4)
   return (
     <section className="panel reconciliation">
       <h2 id="cash-table-title">
-        Collector Reconciliation
+        {t('Collector Reconciliation')}
         {sorted.length > 4 && (
           <button className="more" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Show less' : 'View all (' + sorted.length + ')'} <ChevronDown />
+            {expanded ? t('Show less') : t('View all ({n})', { n: sorted.length })} <ChevronDown />
           </button>
         )}
       </h2>
@@ -27,12 +29,10 @@ export function Collectors({
         <table aria-labelledby="cash-table-title">
           <thead>
             <tr>
-              <th scope="col">Collector</th>
-              <th scope="col">Collected</th>
-              <th scope="col">
-                <span>Cash </span>Received
-              </th>
-              <th scope="col">Outstanding</th>
+              <th scope="col">{t('Collector')}</th>
+              <th scope="col">{t('Collected')}</th>
+              <th scope="col">{t('Received')}</th>
+              <th scope="col">{t('Outstanding')}</th>
             </tr>
           </thead>
           <tbody>
@@ -57,7 +57,7 @@ export function Collectors({
         </table>
       ) : (
         <div className="empty">
-          {items ? 'No collector balances this month.' : 'Cash handovers unavailable.'}
+          {t(items ? 'No collector balances this month.' : 'Cash handovers unavailable.')}
         </div>
       )}
     </section>
@@ -65,22 +65,27 @@ export function Collectors({
 }
 
 export function CollectorInfo({ person: c }: { person: Collector }) {
+  const t = useT()
   return (
     <div className="info">
       <h3>{c.name}</h3>
       <p>
-        Collected<b>{rupees(c.total)}</b>
+        {t('Collected')}
+        <b>{rupees(c.total)}</b>
       </p>
       <p>
-        Cash received<b>{rupees(c.received)}</b>
+        {t('Cash received')}
+        <b>{rupees(c.received)}</b>
       </p>
       <p>
-        Awaiting verification<b>{rupees(c.awaiting)}</b>
+        {t('Waiting')}
+        <b>{rupees(c.awaiting)}</b>
       </p>
       <p>
-        Outstanding<b>{rupees(c.outstanding)}</b>
+        {t('Outstanding')}
+        <b>{rupees(c.outstanding)}</b>
       </p>
-      <small>Only verified handovers reduce the outstanding balance.</small>
+      <small>{t('Cash stays outstanding until a Head or the Admin confirms it.')}</small>
     </div>
   )
 }

@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import * as Tip from '@radix-ui/react-tooltip'
 import { X } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useT } from '@/i18n/provider'
 export function Modal({
   title,
   description,
@@ -17,6 +18,7 @@ export function Modal({
   children: ReactNode
   drawer?: boolean
 }) {
+  const t = useT()
   return (
     <Dialog.Root
       open
@@ -39,7 +41,7 @@ export function Modal({
             ) : (
               <Dialog.Title>{title}</Dialog.Title>
             )}
-            <Dialog.Close aria-label="Close" className="icon-btn">
+            <Dialog.Close aria-label={t('Close')} className="icon-btn">
               <X />
             </Dialog.Close>
           </div>

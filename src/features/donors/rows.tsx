@@ -1,18 +1,13 @@
-import { Pencil, Power, PowerOff } from 'lucide-react'
+import { KeyRound, Pencil, Power, PowerOff } from 'lucide-react'
 import type { Change } from './donor-change'
 import { useState, Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  ChevronDown,
-  Box,
-  MapPin,
-  LockKeyhole,
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-} from 'lucide-react'
+import { ChevronDown, Box, MapPin, LockKeyhole, ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import type { Staff } from '@/features/dashboard/model'
+import { useT } from '@/i18n/provider'
 import { initials } from '@/lib/format'
-import { languages, joined, formatMobile, type Donor, type Summary, type Sample } from './model'
+import { can } from '@/lib/routes'
+import { languages, formatMobile, type Donor, type Summary, type Sample } from './model'
 import { donorSummary, gallaAddress } from './actions'
 
 function Address({
@@ -26,6 +21,7 @@ function Address({
   box: Summary['gallas'][number]
   preview: boolean
 }) {
+  const t = useT()
   const [open, setOpen] = useState(false)
   const lookup = useQuery({
     queryKey: ['address', actor, donor, box.id],
@@ -48,8 +44,8 @@ function Address({
         </span>
       </div>
       <button aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? 'Hide address' : 'Show address'}
-        <span className="sr-only"> for {box.displayCode}</span>
+        {t(open ? 'Hide address' : 'Show address')}
+        <span className="sr-only"> {box.displayCode}</span>
         <ChevronDown size={14} />
       </button>
       {open && (
@@ -58,19 +54,21 @@ function Address({
           {preview
             ? '12, Main Road, ' + box.area + ', Surat'
             : lookup.isPending
-              ? 'Loading address…'
+              ? t('Loading address…')
               : lookup.data?.ok
-                ? lookup.data.data
-                : (lookup.data?.message ?? 'Address unavailable.')}
+                ? (lookup.data.data ?? t('This Galla changed. Refresh the list.'))
+                : t.message(lookup.data?.message ?? 'Address unavailable.')}
         </p>
       )}
     </div>
   )
 }
 
-type Assign = (donor: Donor, number?: string) => void
-type Context = { actor: string; sample: Sample | null }
-function Expanded({ donor: d, actor, sample, assign }: Context & { donor: Donor; assign: Assign }) {
+type Assign = (donor: Donor) => void
+type Context = { user: Staff; sample: Sample | null }
+function Expanded({ donor: d, user, sample, assign }: Context & { donor: Donor; assign: Assign }) {
+  const t = useT()
+  const actor = user.id
   const lookup = useQuery({
     queryKey: ['donor-summary', actor, d.id],
     queryFn: () => donorSummary(d.id, actor),
@@ -88,14 +86,12 @@ function Expanded({ donor: d, actor, sample, assign }: Context & { donor: Donor;
     <div className="donor-extra" id={'record-' + d.id}>
       <div className="assignment-list">
         <header>
-          <b>Assigned Gallas {summary && '(' + summary.gallas.length + ')'}</b>
-          {summary && d.status === 'ACTIVE' && (
-            <button
-              type="button"
-              className="directory-btn"
-              onClick={() => assign(d, summary.gallas[0]?.displayCode.split('/')[0])}
-            >
-              + Add Galla
+          <b>
+            {t('Assigned Gallas')} {summary && '(' + summary.gallas.length + ')'}
+          </b>
+          {summary && d.status === 'ACTIVE' && can(user, 'MANAGE_DONORS') && (
+            <button type="button" className="directory-btn" onClick={() => assign(d)}>
+              + {t('Add Galla')}
             </button>
           )}
         </header>
@@ -105,14 +101,16 @@ function Expanded({ donor: d, actor, sample, assign }: Context & { donor: Donor;
               <Address key={g.id} actor={actor} donor={d.id} box={g} preview={!!sample} />
             ))
           ) : (
-            <p>No active Gallas</p>
+            <p>{t('No active Gallas')}</p>
           )
         ) : lookup.isPending ? (
-          <p role="status">Loading assignments…</p>
+          <p role="status">{t('Loading…')}</p>
         ) : (
           <p role="alert">
-            {lookup.data?.ok === false ? lookup.data.message : 'Could not load assignments.'}{' '}
-            <button onClick={() => lookup.refetch()}>Retry</button>
+            {t.message(
+              lookup.data?.ok === false ? lookup.data.message : 'Check your connection and try again.',
+            )}{' '}
+            <button onClick={() => lookup.refetch()}>{t('Retry')}</button>
           </p>
         )}
       </div>
@@ -142,7 +140,7 @@ export function DonorRows({
   assign,
   manage,
   rows,
-  actor,
+  user,
   sample,
   sort,
   change,
@@ -153,9 +151,12 @@ export function DonorRows({
   sort: Sort | null
   change: (next: Sort | null) => void
 }) {
+  const t = useT()
   const [expanded, setExpanded] = useState('')
+  const edits = can(user, 'MANAGE_DONORS')
+  const resets = can(user, 'RESET_DONOR_PIN')
   return (
-    <table className="directory-table" aria-label="Donor directory">
+    <table className="directory-table" aria-label={t('Donor directory')}>
       <thead>
         <tr>
           {(Object.keys(headers) as Sort['key'][]).map((key) => {
@@ -168,7 +169,7 @@ export function DonorRows({
                 aria-sort={active ? (sort.ascending ? 'ascending' : 'descending') : 'none'}
               >
                 <button
-                  title="Sort this page"
+                  title={t('Sort this page')}
                   onClick={() =>
                     change(
                       !active
@@ -179,13 +180,13 @@ export function DonorRows({
                     )
                   }
                 >
-                  {headers[key]} <Icon size={13} />
+                  {t(headers[key])} <Icon size={13} />
                 </button>
               </th>
             )
           })}
           <th scope="col">
-            <span className="sr-only">Actions</span>
+            <span className="sr-only">{t('Actions')}</span>
           </th>
         </tr>
       </thead>
@@ -209,41 +210,53 @@ export function DonorRows({
                     </span>
                     <span>
                       <strong>{d.name}</strong>
-                      <small title={d.id}>ID · {d.id.slice(-8).toUpperCase()}</small>
+                      <small>{d.number ? 'ID · ' + d.number : t('No Galla yet')}</small>
                     </span>
                   </button>
                 </th>
                 <td>{formatMobile(d.mobile)}</td>
-                <td>{languages[d.preferredLanguage]}</td>
+                <td>{t(languages[d.preferredLanguage])}</td>
                 <td>
                   <span className="box-count">
                     <Box size={15} />
                     {d.activeGallas}
-                    <span className="mobile-only">{d.activeGallas === 1 ? 'Galla' : 'Gallas'}</span>
+                    <span className="mobile-only">{t(d.activeGallas === 1 ? 'Galla' : 'Gallas')}</span>
                   </span>
                 </td>
-                <td>{joined(d.createdAt)}</td>
+                <td>{t.date(d.createdAt)}</td>
                 <td>
                   <span className={'donor-status ' + d.status.toLowerCase()}>
-                    {d.status === 'ACTIVE' ? 'Active' : 'Inactive'}
+                    {t(d.status === 'ACTIVE' ? 'Active' : 'Inactive')}
                   </span>
-                  {d.locked && <LockKeyhole size={14} aria-label="Locked" />}
+                  {d.locked && <LockKeyhole size={14} aria-label={t('Locked')} />}
                 </td>
                 <td>
                   <div className="donor-row-actions">
-                    <button
-                      className="icon-btn"
-                      title="Edit donor"
-                      aria-label={'Edit ' + d.name}
-                      onClick={() => manage({ mode: 'edit', donor: d })}
-                    >
-                      <Pencil size={15} />
-                    </button>
-                    {d.status === 'ACTIVE' ? (
+                    {edits && (
+                      <button
+                        className="icon-btn"
+                        title={t('Edit donor')}
+                        aria-label={t('Edit {name}', { name: d.name })}
+                        onClick={() => manage({ mode: 'edit', donor: d })}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                    )}
+                    {resets && d.status === 'ACTIVE' && (
+                      <button
+                        className="icon-btn"
+                        title={t('Reset PIN')}
+                        aria-label={t('Reset PIN of {name}', { name: d.name })}
+                        onClick={() => manage({ mode: 'pin', donor: d })}
+                      >
+                        <KeyRound size={15} />
+                      </button>
+                    )}
+                    {!edits ? null : d.status === 'ACTIVE' ? (
                       <button
                         className="icon-btn donor-delete"
-                        title="Deactivate donor"
-                        aria-label={'Deactivate ' + d.name}
+                        title={t('Deactivate donor')}
+                        aria-label={t('Deactivate {name}', { name: d.name })}
                         onClick={() => manage({ mode: 'deactivate', donor: d })}
                       >
                         <PowerOff size={15} />
@@ -251,8 +264,8 @@ export function DonorRows({
                     ) : (
                       <button
                         className="icon-btn donor-activate"
-                        title="Activate donor"
-                        aria-label={'Activate ' + d.name}
+                        title={t('Activate donor')}
+                        aria-label={t('Activate {name}', { name: d.name })}
                         onClick={() => manage({ mode: 'activate', donor: d })}
                       >
                         <Power size={15} />
@@ -260,7 +273,7 @@ export function DonorRows({
                     )}
                     <button
                       aria-expanded={open}
-                      aria-label={(open ? 'Collapse ' : 'Expand ') + d.name}
+                      aria-label={t(open ? 'Collapse {name}' : 'Expand {name}', { name: d.name })}
                       onClick={toggle}
                       className="icon-btn"
                     >
@@ -272,7 +285,7 @@ export function DonorRows({
               {open && (
                 <tr className="expanded-row">
                   <td colSpan={7}>
-                    <Expanded assign={assign} actor={actor} sample={sample} donor={d} />
+                    <Expanded assign={assign} user={user} sample={sample} donor={d} />
                   </td>
                 </tr>
               )}

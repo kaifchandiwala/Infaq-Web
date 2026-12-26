@@ -7,6 +7,7 @@ const me = z.object({
   name: z.string(),
   mobile: z.string(),
   roles: z.object({ admin: z.boolean(), head: z.boolean(), collector: z.boolean() }),
+  permissions: z.array(z.string()),
   status: z.literal('ACTIVE'),
 })
 export type Me = z.infer<typeof me>

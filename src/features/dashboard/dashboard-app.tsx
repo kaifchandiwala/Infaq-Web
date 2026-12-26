@@ -1,14 +1,17 @@
 'use client'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useRouter } from 'next/navigation'
 import { Users, Coins, RefreshCw } from 'lucide-react'
-import { period, rupees, shift } from '@/lib/format'
+import { useT } from '@/i18n/provider'
+import { canAccess, livePages, pages, type PageName } from '@/lib/routes'
+import { rupees, shift } from '@/lib/format'
 import { Modal } from '@/components/ui/dialog'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
 import { Banner } from '@/components/layout/header'
 import { dashboard, trendReport } from './actions'
-import { type Personal, type Collector } from './model'
+import { type Personal, type Collector, type Staff } from './model'
 import { Progress, Stats, Shortcuts, indicators, attention, type Detail } from './summary'
 import { Collectors, CollectorInfo } from './operations'
 import { useDashboardMotion } from './use-dashboard-motion'
@@ -16,40 +19,53 @@ import { Trends, Funds } from './charts'
 import { Range, MonthPicker, SearchPanel } from './controls'
 
 type Props = { initialMonth: string; preview: boolean }
-function Worklist({ data: d }: { data: Personal }) {
+function Worklist({ data: d, user }: { data: Personal; user: Staff }) {
+  const t = useT()
   return (
     <>
       <section className="panel info">
-        <h2>My collections</h2>
+        <h2>{t('My collections')}</h2>
         <p>
-          Total collected<b>{rupees(d.total)}</b>
+          {t('Total collected')}
+          <b>{rupees(d.total)}</b>
         </p>
         <p>
-          Verified cash<b>{rupees(d.verified)}</b>
+          {t('Cash received')}
+          <b>{rupees(d.verified)}</b>
         </p>
         <p>
-          Outstanding<b>{rupees(d.outstanding)}</b>
+          {t('Outstanding')}
+          <b>{rupees(d.outstanding)}</b>
         </p>
       </section>
       <section className="panel info">
-        <h2>My visits</h2>
+        <h2>{t('My visits')}</h2>
         {d.visits.length ? (
           d.visits.map((v) => (
             <p key={v.displayCode}>
               {v.displayCode} · {v.area}
-              <b>{v.monthStatus === 'CLOSED' ? 'Closed · revisit' : 'Pending'}</b>
+              <b>{t(v.monthStatus === 'CLOSED' ? 'Closed – revisit' : 'Pending')}</b>
             </p>
           ))
         ) : (
-          <p>No outstanding visits for this month.</p>
+          <p>{t('No visits left for this month.')}</p>
         )}
       </section>
-      <Shortcuts personal />
+      <Shortcuts user={user} />
     </>
   )
 }
+/** Where an item that needs attention is dealt with. */
+const attentionPage: Record<string, PageName> = {
+  'Open Complaints': 'Complaints',
+  'Unverified Handovers': 'Cash Handovers',
+  'Outstanding Cash': 'Cash Handovers',
+  'Pending Gallas': 'Collections',
+}
 type Popup = 'month' | 'alerts' | 'search' | 'custom' | Detail | Collector | null
 export function DashboardApp({ initialMonth, preview }: Props) {
+  const t = useT()
+  const router = useRouter()
   const cache = useQueryClient()
   const previous = cache.getQueryData<{
     month: string
@@ -121,20 +137,22 @@ export function DashboardApp({ initialMonth, preview }: Props) {
     return (
       <div className="gate">
         <div className="panel form">
-          <h2>Dashboard unavailable</h2>
-          <p role="alert">{view?.kind === 'error' ? view.message : 'Connection interrupted.'}</p>
+          <h2>{t('Dashboard unavailable')}</h2>
+          <p role="alert">
+            {t(view?.kind === 'error' ? view.message : 'Check your connection and try again.')}
+          </p>
           <button className="solid" onClick={() => query.refetch()}>
-            Retry
+            {t('Retry')}
           </button>
-          <button onClick={logout}>Sign out</button>
+          <button onClick={logout}>{t('Sign out')}</button>
         </div>
       </div>
     )
   if (!view) return <DashboardLoader />
   const { user } = view
   const data = view.kind === 'overview' ? view.data : undefined
-  const metrics = data ? indicators(data, month) : []
-  const alerts = data ? attention(data) : []
+  const metrics = data ? indicators(data, month, t) : []
+  const alerts = data ? attention(data, t) : []
   const close = () => setPopup(null)
   const changeFilter = (v: string) => (v === 'custom' ? setPopup('custom') : setFilter(v))
   const openDetail = (d: Detail) => {
@@ -152,11 +170,12 @@ export function DashboardApp({ initialMonth, preview }: Props) {
     if (!popup) return null
     if (typeof popup === 'object') {
       if ('received' in popup)
-        return dialog('Collector reconciliation', <CollectorInfo person={popup} />)
+        return dialog(t('Collector Reconciliation'), <CollectorInfo person={popup} />)
+      const page = attentionPage[popup.title]
       return dialog(
-        popup.title,
+        t(popup.title),
         <div className="form">
-          <h1>{popup.value}</h1>
+          <h1>{t(popup.value)}</h1>
           <p>{popup.note}</p>
           {popup.title === 'Outstanding Cash' && data?.collectors && (
             <div className="info">
@@ -168,13 +187,21 @@ export function DashboardApp({ initialMonth, preview }: Props) {
               ))}
             </div>
           )}
+          {page && canAccess(user, pages[page].access) && !(preview && livePages.includes(page)) && (
+            <button
+              className="solid"
+              onClick={() => router.push(pages[page].path + (preview ? '?preview=1' : ''))}
+            >
+              {t('Open {page}', { page: t(page) })}
+            </button>
+          )}
         </div>,
       )
     }
     switch (popup) {
       case 'month':
         return dialog(
-          'Collection month',
+          t('Collection month'),
           <MonthPicker
             month={month}
             change={(m) => {
@@ -186,7 +213,7 @@ export function DashboardApp({ initialMonth, preview }: Props) {
         )
       case 'custom':
         return dialog(
-          'Custom range',
+          t('Custom range'),
           <Range
             from={from}
             to={to}
@@ -199,25 +226,28 @@ export function DashboardApp({ initialMonth, preview }: Props) {
         )
       case 'alerts':
         return dialog(
-          'Operational alerts',
+          t('Operational alerts'),
           data ? (
             <div className="info">
               {alerts.map((a) => (
                 <button key={a.title} onClick={() => openDetail(a)}>
-                  {a.title}
-                  <b>{a.value}</b>
+                  {t(a.title)}
+                  <b>{t(a.value)}</b>
                 </button>
               ))}
             </div>
           ) : view?.kind === 'personal' ? (
             <p>
-              {view.data.visits.length} visits remaining · {rupees(view.data.outstanding)} outstanding
+              {t('{n} visits left · {amount} outstanding', {
+                n: view.data.visits.length,
+                amount: rupees(view.data.outstanding),
+              })}
             </p>
           ) : null,
         )
       case 'search':
         return dialog(
-          'Search dashboard',
+          t('Search dashboard'),
           <SearchPanel
             items={[
               ...metrics,
@@ -225,14 +255,14 @@ export function DashboardApp({ initialMonth, preview }: Props) {
               ...(data?.collectors?.map((c) => ({
                 title: c.name,
                 value: rupees(c.total),
-                note: 'Collected in ' + period(month),
+                note: t('Collected in {month}', { month: t.period(month) }),
                 icon: Users,
                 tone: 'green',
               })) ?? []),
               ...(data?.funds.map((f) => ({
-                title: f.name,
+                title: t.label(f.labels ?? {}, f.name),
                 value: rupees(f.amount),
-                note: 'Fund collections in ' + period(month),
+                note: t('Collected in {month}', { month: t.period(month) }),
                 icon: Coins,
                 tone: 'green',
               })) ?? []),
@@ -267,7 +297,7 @@ export function DashboardApp({ initialMonth, preview }: Props) {
       <main ref={dashboardRef} className="dashboard" aria-busy={query.isPlaceholderData}>
         {query.isPlaceholderData && (
           <span role="status" className="sr-only">
-            Updating to {period(requestedMonth)}
+            {t('Updating…')} {t.period(requestedMonth)}
           </span>
         )}
         <Banner />
@@ -275,9 +305,9 @@ export function DashboardApp({ initialMonth, preview }: Props) {
           <>
             {data.collectors === null && (
               <div className="warning" role="status">
-                Cash handovers are unavailable.{' '}
+                {t('Cash handovers unavailable.')}{' '}
                 <button onClick={() => query.refetch()}>
-                  <RefreshCw /> Retry
+                  <RefreshCw /> {t('Retry')}
                 </button>
               </div>
             )}
@@ -289,16 +319,16 @@ export function DashboardApp({ initialMonth, preview }: Props) {
                 updating={outside && report.isFetching}
                 retry={() => (outside ? report.refetch() : query.refetch())}
                 filter={filter}
-                range={from + ' to ' + to}
+                range={t.period(from, true) + ' – ' + t.period(to, true)}
                 select={changeFilter}
               />
               <Funds data={data} />
               <Collectors key={month} items={data.collectors} open={setPopup} />
             </div>
-            <Shortcuts preview={preview} />
+            <Shortcuts user={user} preview={preview} />
           </>
         ) : view.kind === 'personal' ? (
-          <Worklist data={view.data} />
+          <Worklist data={view.data} user={user} />
         ) : null}
       </main>
       {overlay()}

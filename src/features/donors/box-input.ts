@@ -1,6 +1,6 @@
 import { z } from 'zod'
 export const boxInput = z.object({
-  number: z.coerce.number().int().min(1).max(2147483647),
+  number: z.coerce.number().int().min(1).max(999999).optional(),
   placeType: z
     .string()
     .trim()
@@ -11,15 +11,13 @@ export const boxInput = z.object({
 })
 export type BoxInput = z.output<typeof boxInput>
 export function readBoxes(form: FormData) {
-  return form
-    .getAll('boxType')
-    .map((placeType, i) =>
-      boxInput.parse({
-        placeType,
-        number: form.get('boxNumber'),
-        area: form.getAll('boxArea')[i],
-        line: form.getAll('boxAddress')[i],
-        areaType: form.getAll('areaType')[i],
-      }),
-    )
+  return form.getAll('boxType').map((placeType, i) =>
+    boxInput.parse({
+      placeType,
+      number: form.get('boxNumber') || undefined,
+      area: form.getAll('boxArea')[i],
+      line: form.getAll('boxAddress')[i],
+      areaType: form.getAll('areaType')[i],
+    }),
+  )
 }

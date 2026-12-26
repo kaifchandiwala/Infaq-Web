@@ -1,57 +1,43 @@
 'use server'
-import { boxInput } from './box-input'
 import { z } from 'zod'
-import { redirect, RedirectType } from 'next/navigation'
-import { clearSession, session, status } from '@/services/staff'
-import { supervisor } from '@/features/dashboard/model'
+import { guarded, type Auth } from '@/services/guard'
+import { boxInput } from './box-input'
 import {
   pageSchema,
   createdSchema,
   donorSchema,
   filtersSchema,
   registration,
+  type GallaType,
   type Result,
   type Summary,
 } from './model'
 
-type Session = NonNullable<Awaited<ReturnType<typeof session>>>
-const denied = {
-  ok: false,
-  denied: true,
-  message: 'Only Admin and Head accounts can manage donors.',
-} as const
-async function expired(): Promise<never> {
-  await clearSession()
-  redirect('/login?reason=expired&next=/donors', RedirectType.replace)
-}
-async function authorized<T>(
-  run: (auth: Session) => Promise<T>,
-  actor?: string,
-  conflict?: string,
-): Promise<Result<T>> {
-  try {
-    const auth = await session()
-    if (!auth) return expired()
-    if (!supervisor(auth.user) || (actor !== undefined && auth.user.id !== actor)) return denied
-    return { ok: true, data: await run(auth) }
-  } catch (error) {
-    switch (status(error)) {
-      case 401:
-        return expired()
-      case 403:
-        return denied
-      case 409:
-        if (conflict) return { ok: false, message: conflict }
-        return { ok: false, duplicate: true, message: 'A donor with this mobile number already exists.' }
-      case 429:
-        return { ok: false, message: 'Too many requests. Wait a moment and retry.' }
-      case 400:
-        return { ok: false, message: 'Check the information provided and try again.' }
-      default:
-        return { ok: false, message: 'The donor service is unavailable. Please try again.' }
+/**
+ * `actor` is the account shown on screen. When another account signed in since
+ * (a second tab), the change is refused instead of being saved in its name.
+ */
+async function authorized<T>(run: (auth: Auth) => Promise<T>, actor?: string): Promise<Result<T>> {
+  const result = await guarded(
+    '/donors',
+    'The donor service is unavailable. Please try again.',
+    async (auth) => (actor !== undefined && auth.user.id !== actor ? null : { value: await run(auth) }),
+  )
+  if (result.ok && result.data) return { ok: true, data: result.data.value }
+  if (result.ok || result.forbidden)
+    return {
+      ok: false,
+      denied: true,
+      message: 'You do not have access to this.',
+      user: result.ok ? undefined : result.user,
     }
+  return {
+    ok: false,
+    message: result.message,
+    duplicate: result.message === 'A donor with this mobile number already exists.',
   }
 }
+
 export async function listDonors(input: unknown) {
   const params = filtersSchema.parse(input)
   return authorized(async ({ user, read }) => ({ user, ...(await read('donors', pageSchema, params)) }))
@@ -98,8 +84,7 @@ const locationSchema = z.object({
 export async function gallaAddress(id: string, donorId: string, actor: string) {
   return authorized(async ({ read }) => {
     const { galla } = await read('gallas/' + z.uuid().parse(id), locationSchema)
-    if (galla.donorId !== donorId || galla.status !== 'ACTIVE')
-      return 'Assignment changed. Refresh the directory.'
+    if (galla.donorId !== donorId || galla.status !== 'ACTIVE') return null
     const a = galla.address
     return [a.line, a.landmark, a.area, a.city, a.pincode].filter(Boolean).join(', ')
   }, actor)
@@ -113,59 +98,71 @@ export async function updateDonor(id: string, input: unknown, actor: string) {
 }
 export async function deactivateDonor(id: string, actor: string) {
   const path = 'donors/' + z.uuid().parse(id) + '/deactivate'
-  return authorized(
-    ({ post }) => post(path, donorSchema, {}),
-    actor,
-    'Transfer or retire all active Gallas before deactivating this donor.',
-  )
+  return authorized(({ post }) => post(path, donorSchema, {}), actor)
 }
 export async function reactivateDonor(id: string, actor: string) {
   const path = 'donors/' + z.uuid().parse(id) + '/reactivate'
-  return authorized(({ post }) => post(path, donorSchema, {}), actor, 'Could not activate this donor.')
+  return authorized(({ post }) => post(path, donorSchema, {}), actor)
 }
-export async function gallaTypes(actor: string) {
+export async function resetDonorPin(id: string, actor: string) {
+  const path = 'donors/' + z.uuid().parse(id) + '/reset-pin'
   return authorized(
-    async ({ read }) =>
-      (
-        await read(
-          'galla-categories',
-          z.object({ items: z.array(z.object({ code: z.string(), active: z.boolean() })) }),
-        )
-      ).items
-        .filter((c) => c.active)
-        .map((c) => c.code),
+    async ({ post }) => (await post(path, createdSchema.pick({ temporaryPin: true }), {})).temporaryPin,
     actor,
   )
+}
+
+/** What the box form needs: the types in use and the number the next box gets. */
+export async function boxOptions(donorId: string | undefined, actor: string) {
+  const id = z.uuid().optional().parse(donorId)
+  return authorized(async ({ read }) => {
+    const [types, next] = await Promise.all([
+      read(
+        'galla-categories',
+        z.object({
+          items: z.array(
+            z.object({
+              code: z.string(),
+              active: z.boolean(),
+              labels: z.record(z.string(), z.string().optional()),
+            }),
+          ),
+        }),
+      ),
+      read('gallas/next-code', z.object({ number: z.number() }), { donorId: id }),
+    ])
+    return {
+      types: types.items
+        .filter((type) => type.active)
+        .map(({ code, labels }): GallaType => ({ code, labels })),
+      nextNumber: next.number,
+    }
+  }, actor)
 }
 export async function attachGalla(id: string, name: string, input: unknown, actor: string) {
   const { number, placeType, line, area, areaType } = boxInput.parse(input)
-  return authorized(
-    async ({ post }) => {
-      const g = await post(
-        'gallas',
-        z.object({
-          id: z.string(),
-          number: z.number(),
-          placeType: z.string(),
-          address: z.object({ area: z.string() }),
-          collectorName: z.string().nullable(),
-        }),
-        {
-          donorId: z.uuid().parse(id),
-          holderName: z.string().trim().min(1).max(120).parse(name),
-          number,
-          placeType,
-          address: { line, area, areaType },
-        },
-      )
-      return {
-        id: g.id,
-        displayCode: g.number + '/' + g.placeType,
-        area: g.address.area,
-        collectorName: g.collectorName,
-      }
-    },
-    actor,
-    'Number and type already assigned, or donor is inactive.',
-  )
+  return authorized(async ({ post }) => {
+    const g = await post(
+      'gallas',
+      z.object({
+        id: z.string(),
+        displayCode: z.string(),
+        address: z.object({ area: z.string() }),
+        collectorName: z.string().nullable(),
+      }),
+      {
+        donorId: z.uuid().parse(id),
+        holderName: z.string().trim().min(1).max(120).parse(name),
+        number,
+        placeType,
+        address: { line, area, areaType },
+      },
+    )
+    return {
+      id: g.id,
+      displayCode: g.displayCode,
+      area: g.address.area,
+      collectorName: g.collectorName,
+    }
+  }, actor)
 }

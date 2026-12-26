@@ -250,7 +250,7 @@
   color: var(--sub);
   font-weight: 450;
 }
-.work-form :is(input:not([type='checkbox']), select, textarea) {
+.work-form :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
@@ -380,6 +380,77 @@
   font-weight: 600;
   font-size: 13px;
   justify-self: start;
+}
+
+/* A page without its own header controls keeps the header on one line. */
+@media (max-width: 800px) {
+  .directory-header {
+    flex-wrap: nowrap;
+    padding-block: 10px;
+    gap: 4px;
+  }
+  .directory-header .heading {
+    min-width: 0;
+  }
+  .directory-header .utilities {
+    width: auto;
+    flex: none;
+    gap: 5px;
+  }
+  .directory-header .profile {
+    position: static;
+    flex: none;
+    padding-inline-start: 5px;
+  }
+  .directory-header .heading .sample {
+    margin: 0;
+  }
+}
+
+/* Four cards share one row, and an odd last card on a phone leaves no gap. */
+@media (min-width: 701px) {
+  .stat-row:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .stat-row > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+  }
+}
+
+/* Lists: short words stay whole, and narrow tables get less space around the text. */
+.gallas-directory :is(.amount, .row-actions button, th .cell-sub:not(.message-body)) {
+  white-space: nowrap;
+}
+@media (min-width: 1000px) {
+  .gallas-directory thead th {
+    white-space: nowrap;
+  }
+}
+.gallas-directory header small {
+  color: var(--sub);
+  line-height: 1.45;
+}
+@media (min-width: 701px) and (max-width: 1360px) {
+  .gallas-directory :is(th, td) {
+    padding-inline: 10px;
+  }
+  .gallas-directory tr > :first-child {
+    padding-left: 18px;
+  }
+  .gallas-directory tr > :last-child {
+    padding-right: 18px;
+  }
+}
+.toolbar input::placeholder,
+.gallas-directory input::placeholder,
+.box-finder input::placeholder {
+  font-size: 13.5px;
+  font-weight: 450;
+}
+input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 
 /* Two-column layouts */
@@ -517,9 +588,11 @@
   .work-form :is(input, select, textarea) {
     font-size: 16px;
   }
-  .gallas-directory td[data-label='Action'],
-  .gallas-directory td[data-label='Actions'] {
+  .gallas-directory td[data-wide] {
     grid-column: 1/-1;
+  }
+  .work-form .two.keep {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -532,4 +605,216 @@
 .card:has(> .reveal[data-open='false']) {
   gap: 0;
   padding-block: 16px;
+}
+
+/* Language choice: sign-in page, account menu and profile */
+.language-choice {
+  justify-content: center;
+}
+.login-inner .language-choice {
+  margin-top: 22px;
+}
+/* The sign-in card stays light in dark mode too. */
+.login-inner .language-choice button:not([aria-pressed='true']) {
+  background: #fff;
+  border-color: #dfe6e1;
+  color: #17372a;
+}
+.detail-list .language-choice {
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+}
+.done-note {
+  justify-self: start;
+  max-width: 100%;
+  padding: 7px 13px;
+  white-space: normal;
+}
+.done-note svg {
+  flex: none;
+}
+
+/* Cash with me */
+.cash-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.cash-line .solid {
+  min-height: 42px;
+}
+.counting-card .chips {
+  align-items: center;
+}
+
+/* A list inside a dialog scrolls on its own, so the buttons stay in reach. */
+.pick-list {
+  max-height: min(300px, 38dvh);
+  overflow-y: auto;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  scrollbar-width: thin;
+}
+.pick-list.info {
+  gap: 0;
+  padding-right: 6px;
+}
+.pick-list .check b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.info.pick-list button:hover {
+  color: var(--link);
+}
+
+/* Assigning Gallas */
+.gallas-directory .pick-cell {
+  width: 44px;
+  padding-right: 0;
+}
+.gallas-directory .pick-cell input {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  accent-color: #185534;
+  display: block;
+}
+.assign-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-block: 1px solid var(--line);
+  background: color-mix(in srgb, var(--link) 7%, var(--surface));
+}
+.assign-bar :is(.solid, .ghost, select) {
+  min-height: 42px;
+  padding-block: 0;
+}
+.assign-bar .feedback {
+  flex-basis: 100%;
+  padding: 0;
+  text-align: left;
+  color: var(--warn);
+}
+.toolbar-search {
+  flex: 1 1 240px;
+  max-width: 320px;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.toolbar-search svg {
+  position: absolute;
+  left: 11px;
+  color: var(--sub);
+  pointer-events: none;
+}
+.toolbar .toolbar-search input {
+  width: 100%;
+  padding-left: 34px;
+}
+.gallas-directory td > .feedback {
+  padding: 6px 0 0;
+  text-align: left;
+  color: var(--warn);
+  font-size: 12.5px;
+}
+.message-body {
+  white-space: pre-line;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+.helpline {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+@media (max-width: 700px) {
+  .toolbar .toolbar-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .toolbar > :is(.solid, .ghost) {
+    flex: 1 1 140px;
+    justify-content: center;
+  }
+  .gallas-directory tr:has(> .pick-cell) {
+    grid-template-columns: 1fr 1fr;
+    position: relative;
+  }
+  .gallas-directory td.pick-cell {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: auto;
+  }
+  .gallas-directory td.pick-cell input {
+    width: 22px;
+    height: 22px;
+  }
+  .assign-bar {
+    padding: 12px 14px;
+  }
+  .assign-bar strong,
+  .assign-bar select {
+    flex: 1 1 100%;
+  }
+  .assign-bar :is(.solid, .ghost) {
+    flex: 1;
+    justify-content: center;
+  }
+  .helpline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .helpline input:first-child {
+    grid-column: 1/-1;
+  }
+  .cash-line .solid {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .link-btn {
+    padding-block: 8px;
+    margin-block: -8px;
+  }
+  /* The text links in a card are easy to hit with a thumb. */
+  .gallas-directory .underline {
+    padding: 8px 12px 8px 0;
+    margin: -8px 0;
+  }
+  .detail-list div:has(> dd > .language-choice) {
+    display: grid;
+  }
+  .detail-list .language-choice {
+    justify-content: flex-start;
+  }
+}
+
+@media print {
+  aside,
+  .top,
+  .no-print,
+  .done-note {
+    display: none !important;
+  }
+  .main {
+    margin: 0;
+  }
+  .work-page {
+    padding: 0;
+    gap: 12px;
+    animation: none;
+  }
+  .gallas-directory,
+  .stat-card,
+  .counting-card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
 }

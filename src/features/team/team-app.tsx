@@ -1,14 +1,17 @@
 'use client'
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, ShieldCheck, UserRoundPlus, Users } from 'lucide-react'
+import { ShieldCheck, UserRoundPlus, Users } from 'lucide-react'
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
 import { Modal } from '@/components/ui/dialog'
+import { Done, Feedback, phone } from '@/components/ui/live-page'
 import { LoadFailed, NoAccess } from '@/components/ui/states'
 import type { Staff } from '@/features/dashboard/model'
-import { number, zone } from '@/lib/format'
-import { roleGuide, strongEnough } from '@/lib/roles'
+import { useT } from '@/i18n/provider'
+import { number, rupees } from '@/lib/format'
+import { accessGuide, headAccess, roleGuide, strongEnough, toggleAccess } from '@/lib/roles'
+import type { Permission } from '@/lib/routes'
 import { createMember, deleteMember, loadTeam, updateMember, type Member } from './actions'
 
 type Data = { user: Staff; members: Member[] | null }
@@ -18,13 +21,11 @@ type Popup =
   | { kind: 'status'; member: Member }
   | { kind: 'delete'; member: Member }
 const roleKeys = { admin: 'isAdmin', head: 'isHead', collector: 'isCollector' } as const
-const phone = (m: string) => (m.length === 10 ? '+91 ' + m.slice(0, 5) + ' ' + m.slice(5) : m)
-const seen = (iso: string | null) =>
-  iso
-    ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zone })
-    : 'Never'
+/** A collector without any extra access: the only kind of account a non-Admin may manage. */
+const plainCollector = (m: Member) => !m.isAdmin && !m.isHead && !m.permissions.length
 
 export function TeamApp({ sample }: { sample: Data | null }) {
+  const t = useT()
   const preview = !!sample
   const { exit, logout } = usePortalExit(preview)
   const [local, setLocal] = useState<Member[]>(sample?.members ?? [])
@@ -41,7 +42,9 @@ export function TeamApp({ sample }: { sample: Data | null }) {
   })
 
   if (exit) return exit
-  const result = preview ? { ok: true as const, data: { user: sample!.user, members: local } } : query.data
+  const result = preview
+    ? { ok: true as const, data: { user: sample!.user, members: local } }
+    : query.data
   if (!result) return <DashboardLoader label="Loading team…" />
   if (!result.ok) return <LoadFailed message={result.message} retry={() => query.refetch()} />
   const { user, members } = result.data
@@ -52,12 +55,15 @@ export function TeamApp({ sample }: { sample: Data | null }) {
       </PortalFrame>
     )
 
+  const admin = user.roles.admin
   const active = members.filter((m) => m.status === 'ACTIVE')
   const low = search.trim().toLowerCase()
   const shown = members.filter(
     (m) =>
       (!show || m.status === show) &&
-      (!low || m.name.toLowerCase().includes(low) || m.mobile.includes(low.replace(/\D/g, '') || '\u0000')),
+      (!low ||
+        m.name.toLowerCase().includes(low) ||
+        m.mobile.includes(low.replace(/\D/g, '') || '\u0000')),
   )
 
   function done(message: string, saved?: Member, deleted?: string) {
@@ -66,51 +72,60 @@ export function TeamApp({ sample }: { sample: Data | null }) {
     if (!preview) void query.refetch()
     else if (deleted) setLocal((list) => list.filter((m) => m.id !== deleted))
     else if (saved)
-      setLocal((list) => (list.some((m) => m.id === saved.id) ? list.map((m) => (m.id === saved.id ? saved : m)) : [...list, saved]))
+      setLocal((list) =>
+        list.some((m) => m.id === saved.id)
+          ? list.map((m) => (m.id === saved.id ? saved : m))
+          : [...list, saved],
+      )
   }
 
   return (
     <PortalFrame user={user} preview={preview} logout={logout}>
       <main className="work-page">
-        <section className="stat-row" aria-label="Team summary">
+        <section className="stat-row" aria-label={t('Team summary')}>
           <div className="stat-card">
-            <span>Active staff</span>
+            <span>{t('Active staff')}</span>
             <strong>{number(active.length)}</strong>
-            <small>{members.length - active.length} inactive</small>
+            <small>{t('{n} inactive', { n: members.length - active.length })}</small>
           </div>
           <div className="stat-card">
-            <span>Administrators</span>
+            <span>{t('Administrators')}</span>
             <strong>{number(active.filter((m) => m.isAdmin).length)}</strong>
-            <small>Full access</small>
+            <small>{t('Full access')}</small>
           </div>
           <div className="stat-card">
-            <span>Heads</span>
+            <span>{t('Heads')}</span>
             <strong>{number(active.filter((m) => m.isHead).length)}</strong>
-            <small>Day-to-day operations</small>
+            <small>{t('Day-to-day operations')}</small>
           </div>
           <div className="stat-card">
-            <span>Collectors</span>
+            <span>{t('Collectors')}</span>
             <strong>{number(active.filter((m) => m.isCollector).length)}</strong>
-            <small>Collect from Galla boxes</small>
+            <small>{t('Collect from Galla boxes')}</small>
           </div>
         </section>
 
         <section className="card">
-          <button className="link-btn" aria-expanded={guide} aria-controls="role-guide" onClick={() => setGuide(!guide)}>
-            {guide ? '− Hide what each role can do' : '+ What can each role do?'}
+          <button
+            className="link-btn"
+            aria-expanded={guide}
+            aria-controls="role-guide"
+            onClick={() => setGuide(!guide)}
+          >
+            {t(guide ? '− Hide what each role can do' : '+ What can each role do?')}
           </button>
           <div className="reveal" id="role-guide" data-open={guide}>
             <div>
               <div className="role-guide">
                 {roleGuide.map((r) => (
                   <article key={r.key}>
-                    <h3>{r.name}</h3>
-                    <p>{r.summary}</p>
+                    <h3>{t(r.name)}</h3>
+                    <p>{t(r.summary)}</p>
                     <ul className="can-list">
                       {r.can.map((c) => (
                         <li key={c}>
                           <ShieldCheck aria-hidden="true" />
-                          {c}
+                          {t(c)}
                         </li>
                       ))}
                     </ul>
@@ -118,39 +133,41 @@ export function TeamApp({ sample }: { sample: Data | null }) {
                 ))}
               </div>
               <p className="muted-note" style={{ marginTop: 10 }}>
-                A person can hold more than one role, for example Head and Collector.
+                {t(
+                  'A person can hold more than one role, for example Head and Collector. The Admin can switch each access on or off for one person.',
+                )}
               </p>
             </div>
           </div>
         </section>
 
-        {notice && (
-          <p className="pill" data-tone="good" role="status">
-            <CheckCircle2 size={14} /> {notice}
-          </p>
-        )}
+        <Done text={notice} />
 
         <section className="gallas-directory">
           <header>
             <h2>
               <Users />
-              Staff members
+              {t('Staff members')}
             </h2>
             <div className="toolbar">
-              <select aria-label="Account status" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-                <option value="">All</option>
+              <select
+                aria-label={t('Account status')}
+                value={show}
+                onChange={(e) => setShow(e.target.value as typeof show)}
+              >
+                <option value="ACTIVE">{t('Active')}</option>
+                <option value="INACTIVE">{t('Inactive')}</option>
+                <option value="">{t('All')}</option>
               </select>
               <input
                 type="search"
-                aria-label="Search staff"
-                placeholder="Name or mobile"
+                aria-label={t('Search staff')}
+                placeholder={t('Name or mobile')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
               <button className="solid" onClick={() => setPopup({ kind: 'add' })}>
-                <UserRoundPlus /> Add staff
+                <UserRoundPlus /> {t('Add staff')}
               </button>
             </div>
           </header>
@@ -158,9 +175,11 @@ export function TeamApp({ sample }: { sample: Data | null }) {
             <table>
               <thead>
                 <tr>
-                  {['Name', 'Roles', 'Last sign-in', 'Status', 'Actions'].map((h) => (
-                    <th key={h}>{h}</th>
-                  ))}
+                  {['Name', 'Roles', 'Gallas', 'Cash in hand', 'Last sign-in', 'Status', 'Actions'].map(
+                    (h) => (
+                      <th key={h}>{t(h)}</th>
+                    ),
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -168,47 +187,75 @@ export function TeamApp({ sample }: { sample: Data | null }) {
                   <tr key={m.id}>
                     <th scope="row">
                       {m.name}
-                      {m.id === user.id && ' (you)'}
+                      {m.id === user.id && ' ' + t('(you)')}
                       <span className="cell-sub">{phone(m.mobile)}</span>
                     </th>
-                    <td data-label="Roles">
+                    <td data-label={t('Roles')}>
                       <div className="pills">
-                        {m.isAdmin && <span className="pill" data-tone="good">Admin</span>}
-                        {m.isHead && <span className="pill" data-tone="gold">Head</span>}
-                        {m.isCollector && <span className="pill">Collector</span>}
+                        {m.isAdmin && (
+                          <span className="pill" data-tone="good">
+                            {t('Admin')}
+                          </span>
+                        )}
+                        {m.isHead && (
+                          <span className="pill" data-tone="gold">
+                            {t('Head')}
+                          </span>
+                        )}
+                        {m.isCollector && <span className="pill">{t('Collector')}</span>}
                       </div>
                     </td>
-                    <td data-label="Last sign-in">{seen(m.lastLoginAt)}</td>
-                    <td data-label="Status">
+                    <td data-label={t('Gallas')}>{m.assignedGallas ? number(m.assignedGallas) : '—'}</td>
+                    <td data-label={t('Cash in hand')} className="amount">
+                      {m.outstandingCash ? rupees(m.outstandingCash) : '—'}
+                    </td>
+                    <td data-label={t('Last sign-in')}>
+                      {m.lastLoginAt ? t.date(m.lastLoginAt) : t('Never')}
+                    </td>
+                    <td data-label={t('Status')}>
                       {m.status === 'INACTIVE' ? (
-                        <span className="pill" data-tone="warn">Inactive</span>
+                        <span className="pill" data-tone="warn">
+                          {t('Inactive')}
+                        </span>
                       ) : m.locked ? (
-                        <span className="pill" data-tone="gold">Locked</span>
+                        <span className="pill" data-tone="gold">
+                          {t('Locked')}
+                        </span>
                       ) : (
-                        <span className="pill" data-tone="good">Active</span>
+                        <span className="pill" data-tone="good">
+                          {t('Active')}
+                        </span>
                       )}
                     </td>
-                    <td data-label="Actions">
+                    <td data-label={t('Actions')} data-wide>
                       <div className="row-actions">
-                        <button aria-label={'Edit ' + m.name} onClick={() => setPopup({ kind: 'edit', member: m })}>
-                          Edit
-                        </button>
-                        {m.id !== user.id && (
+                        {(admin || plainCollector(m)) && (
                           <button
-                            className={m.status === 'ACTIVE' ? 'danger' : undefined}
-                            aria-label={(m.status === 'ACTIVE' ? 'Deactivate ' : 'Reactivate ') + m.name}
-                            onClick={() => setPopup({ kind: 'status', member: m })}
+                            aria-label={t('Edit {name}', { name: m.name })}
+                            onClick={() => setPopup({ kind: 'edit', member: m })}
                           >
-                            {m.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate'}
+                            {t(admin ? 'Edit' : 'Reset password')}
                           </button>
                         )}
-                        {m.id !== user.id && (
+                        {admin && m.id !== user.id && (
+                          <button
+                            className={m.status === 'ACTIVE' ? 'danger' : undefined}
+                            aria-label={t(
+                              m.status === 'ACTIVE' ? 'Deactivate {name}' : 'Reactivate {name}',
+                              { name: m.name },
+                            )}
+                            onClick={() => setPopup({ kind: 'status', member: m })}
+                          >
+                            {t(m.status === 'ACTIVE' ? 'Deactivate' : 'Reactivate')}
+                          </button>
+                        )}
+                        {admin && m.id !== user.id && (
                           <button
                             className="danger"
-                            aria-label={'Delete ' + m.name}
+                            aria-label={t('Delete {name}', { name: m.name })}
                             onClick={() => setPopup({ kind: 'delete', member: m })}
                           >
-                            Delete
+                            {t('Delete')}
                           </button>
                         )}
                       </div>
@@ -217,7 +264,7 @@ export function TeamApp({ sample }: { sample: Data | null }) {
                 ))}
               </tbody>
             </table>
-            {!shown.length && <p>No staff match these filters.</p>}
+            {!shown.length && <p>{t('No staff match these filters.')}</p>}
           </div>
         </section>
       </main>
@@ -226,9 +273,17 @@ export function TeamApp({ sample }: { sample: Data | null }) {
         <MemberDialog
           member={popup.kind === 'edit' ? popup.member : null}
           self={user.id}
+          admin={admin}
           preview={preview}
           close={() => setPopup(null)}
-          saved={(m, created) => done(created ? m.name + ' added. Share the password with them.' : m.name + ' updated.', m)}
+          saved={(m, created) =>
+            done(
+              t(created ? '{name} added. Share the password with them.' : '{name} updated.', {
+                name: m.name,
+              }),
+              m,
+            )
+          }
         />
       )}
       {popup?.kind === 'status' && (
@@ -236,7 +291,14 @@ export function TeamApp({ sample }: { sample: Data | null }) {
           member={popup.member}
           preview={preview}
           close={() => setPopup(null)}
-          saved={(m) => done(m.name + (m.status === 'ACTIVE' ? ' can sign in again.' : ' can no longer sign in.'), m)}
+          saved={(m) =>
+            done(
+              t(m.status === 'ACTIVE' ? '{name} can sign in again.' : '{name} can no longer sign in.', {
+                name: m.name,
+              }),
+              m,
+            )
+          }
         />
       )}
       {popup?.kind === 'delete' && (
@@ -244,7 +306,7 @@ export function TeamApp({ sample }: { sample: Data | null }) {
           member={popup.member}
           preview={preview}
           close={() => setPopup(null)}
-          deleted={(m) => done(m.name + ' was deleted.', undefined, m.id)}
+          deleted={(m) => done(t('{name} was deleted.', { name: m.name }), undefined, m.id)}
         />
       )}
     </PortalFrame>
@@ -260,38 +322,39 @@ function makePassword() {
   return chars.sort(() => crypto.getRandomValues(new Uint8Array(1))[0] - 128).join('')
 }
 
-function Feedback({ text }: { text: string }) {
-  return text ? (
-    <p className="feedback" role="alert">
-      {text}
-    </p>
-  ) : null
-}
-
 function MemberDialog({
   member,
   self,
+  admin,
   preview,
   close,
   saved,
 }: {
   member: Member | null
   self: string
+  /** Without it only a plain collector can be added, and only the password changed. */
+  admin: boolean
   preview: boolean
   close: () => void
   saved: (m: Member, created: boolean) => void
 }) {
+  const t = useT()
   const editing = !!member
   const isSelf = member?.id === self
   const [name, setName] = useState(member?.name ?? '')
   const [mobile, setMobile] = useState(member?.mobile ?? '')
   const [password, setPassword] = useState('')
-  const [reset, setReset] = useState(!editing)
+  const [reset, setReset] = useState(!editing || !admin)
   const [roles, setRoles] = useState({
     isAdmin: member?.isAdmin ?? false,
     isHead: member?.isHead ?? false,
     isCollector: member?.isCollector ?? true,
   })
+  const [access, setAccess] = useState<string[]>(member?.permissions ?? [])
+  const accessChanged =
+    !roles.isAdmin &&
+    (access.length !== (member?.permissions.length ?? 0) ||
+      access.some((key) => !member?.permissions.includes(key)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -299,7 +362,8 @@ function MemberDialog({
     e.preventDefault()
     const digits = mobile.replace(/\D/g, '').slice(-10)
     if (name.trim().length < 2) return setError('Enter the full name.')
-    if (!editing && !/^[6-9]\d{9}$/.test(digits)) return setError('Enter a valid 10-digit mobile number.')
+    if (!editing && !/^[6-9]\d{9}$/.test(digits))
+      return setError('Enter a valid 10-digit mobile number.')
     if (!roles.isAdmin && !roles.isHead && !roles.isCollector) return setError('Pick at least one role.')
     if (reset && !strongEnough(password))
       return setError('Password needs at least 10 characters with letters and numbers.')
@@ -316,9 +380,11 @@ function MemberDialog({
             assignedGallas: 0,
             lastLoginAt: null,
             locked: false,
+            outstandingCash: 0,
           }),
           name: name.trim(),
           ...roles,
+          permissions: roles.isAdmin ? accessGuide.map((a) => a.key) : access,
         },
         !editing,
       )
@@ -332,9 +398,16 @@ function MemberDialog({
             ...(roles.isAdmin !== member.isAdmin && { isAdmin: roles.isAdmin }),
             ...(roles.isHead !== member.isHead && { isHead: roles.isHead }),
             ...(roles.isCollector !== member.isCollector && { isCollector: roles.isCollector }),
+            ...(accessChanged && { permissions: access as Permission[] }),
             ...(reset && { password }),
           })
-        : await createMember({ name: name.trim(), mobile: digits, password, ...roles })
+        : await createMember({
+            name: name.trim(),
+            mobile: digits,
+            password,
+            ...roles,
+            ...(admin && !roles.isAdmin && { permissions: access as Permission[] }),
+          })
       if (result.ok) saved(result.data, !editing)
       else setError(result.message)
     } catch {
@@ -347,6 +420,7 @@ function MemberDialog({
   const changed =
     !member ||
     reset ||
+    accessChanged ||
     name.trim() !== member.name ||
     roles.isAdmin !== member.isAdmin ||
     roles.isHead !== member.isHead ||
@@ -355,61 +429,99 @@ function MemberDialog({
   return (
     <Modal
       className="work-modal"
-      title={editing ? 'Edit ' + member.name : 'Add staff member'}
-      description={editing ? phone(member.mobile) : 'They sign in with their mobile number and this password.'}
+      title={editing ? t('Edit {name}', { name: member.name }) : t('Add staff member')}
+      description={
+        editing ? phone(member.mobile) : t('They sign in with their mobile number and this password.')
+      }
       close={() => !busy && close()}
     >
       <form className="work-form" onSubmit={submit}>
         <label>
-          Full name
-          <input value={name} maxLength={100} disabled={busy} onChange={(e) => setName(e.target.value)} />
+          {t('Full name')}
+          <input
+            value={name}
+            maxLength={100}
+            disabled={busy || (editing && !admin)}
+            onChange={(e) => setName(e.target.value)}
+          />
         </label>
         {!editing && (
           <label>
-            Mobile number
+            {t('Mobile number')}
             <input
               type="tel"
               inputMode="numeric"
-              placeholder="10-digit number"
+              placeholder={t('10-digit number')}
               value={mobile}
               disabled={busy}
               onChange={(e) => setMobile(e.target.value)}
             />
           </label>
         )}
-        <fieldset>
-          <legend>Roles</legend>
-          {roleGuide.map((r) => {
-            const key = roleKeys[r.key]
-            const locked = isSelf && key === 'isAdmin' && member.isAdmin
-            return (
-              <label key={r.key} className="check">
+        {admin && (
+          <fieldset>
+            <legend>{t('Roles')}</legend>
+            {roleGuide.map((r) => {
+              const key = roleKeys[r.key]
+              const locked = isSelf && key === 'isAdmin' && member.isAdmin
+              return (
+                <label key={r.key} className="check">
+                  <input
+                    type="checkbox"
+                    checked={roles[key]}
+                    disabled={busy || locked}
+                    onChange={(e) => {
+                      setRoles({ ...roles, [key]: e.target.checked })
+                      // A Head starts with the usual access; the switches below change it.
+                      if (key === 'isHead') setAccess(e.target.checked ? headAccess : [])
+                    }}
+                  />
+                  <span>
+                    {t(r.name)}
+                    <small>{t(locked ? 'You cannot remove your own Admin role.' : r.summary)}</small>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+        )}
+        {admin && !roles.isAdmin && (
+          <fieldset>
+            <legend>{t('What can this person do?')}</legend>
+            {accessGuide.map((a) => (
+              <label key={a.key} className="check">
                 <input
                   type="checkbox"
-                  checked={roles[key]}
-                  disabled={busy || locked}
-                  onChange={(e) => setRoles({ ...roles, [key]: e.target.checked })}
+                  checked={access.includes(a.key)}
+                  disabled={busy}
+                  onChange={() => setAccess(toggleAccess(access, a.key))}
                 />
-                <span>
-                  {r.name}
-                  <small>{locked ? 'You cannot remove your own Admin role.' : r.summary}</small>
-                </span>
+                <span>{t(a.name)}</span>
               </label>
-            )
-          })}
-        </fieldset>
-        {editing && (
+            ))}
+            <p className="muted-note">
+              {t('With everything off, a collector sees only their own Gallas, entries and cash.')}
+            </p>
+          </fieldset>
+        )}
+        {editing && admin && (
           <label className="check">
-            <input type="checkbox" checked={reset} disabled={busy} onChange={(e) => setReset(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={reset}
+              disabled={busy}
+              onChange={(e) => setReset(e.target.checked)}
+            />
             <span>
-              Reset password
-              <small>Use this if they forgot it or the account is locked.</small>
+              {t('Reset password')}
+              <small>{t('Use this if they forgot it or the account is locked.')}</small>
             </span>
           </label>
         )}
         {reset && (
           <label>
-            {editing ? 'New password' : 'Password'} <small>At least 10 characters, with letters and numbers</small>
+            {t(editing ? 'New password' : 'Password')}{' '}
+            <small>{t('At least 10 characters, with letters and numbers')}</small>
             <div className="two">
               <input
                 type="text"
@@ -419,22 +531,29 @@ function MemberDialog({
                 disabled={busy}
                 onChange={(e) => setPassword(e.target.value)}
               />
-              <button type="button" className="ghost" disabled={busy} onClick={() => setPassword(makePassword())}>
-                Generate
+              <button
+                type="button"
+                className="ghost"
+                disabled={busy}
+                onClick={() => setPassword(makePassword())}
+              >
+                {t('Generate')}
               </button>
             </div>
           </label>
         )}
         {editing && !isSelf && (
-          <p className="muted-note">Changing roles or the password signs this person out of every device.</p>
+          <p className="muted-note">
+            {t('Changing roles, access or the password signs this person out of every device.')}
+          </p>
         )}
         <Feedback text={error} />
         <div className="form-buttons">
           <button type="button" className="ghost" disabled={busy} onClick={close}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button className="solid" disabled={busy || !changed}>
-            {busy ? 'Saving…' : editing ? 'Save changes' : 'Add staff'}
+            {t(busy ? 'Saving…' : editing ? 'Save changes' : 'Add staff')}
           </button>
         </div>
       </form>
@@ -453,6 +572,7 @@ function StatusDialog({
   close: () => void
   saved: (m: Member) => void
 }) {
+  const t = useT()
   const deactivate = member.status === 'ACTIVE'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -474,22 +594,37 @@ function StatusDialog({
   return (
     <Modal
       className="work-modal"
-      title={(deactivate ? 'Deactivate ' : 'Reactivate ') + member.name + '?'}
+      title={t(deactivate ? 'Deactivate {name}?' : 'Reactivate {name}?', { name: member.name })}
       close={() => !busy && close()}
     >
       <div className="work-form">
         <p className="muted-note">
-          {deactivate
-            ? 'They will be signed out everywhere and cannot sign in. Their past collections stay in the records.'
-            : 'They will be able to sign in again with their existing password.'}
+          {t(
+            deactivate
+              ? 'They will be signed out everywhere and cannot sign in. Their past collections stay in the records.'
+              : 'They will be able to sign in again with their existing password.',
+          )}
+          {deactivate && member.assignedGallas > 0 && (
+            <>
+              {' '}
+              {t('They still have {n} Gallas. Assign those to someone else.', {
+                n: member.assignedGallas,
+              })}
+            </>
+          )}
         </p>
         <Feedback text={error} />
         <div className="form-buttons">
           <button type="button" className="ghost" disabled={busy} onClick={close}>
-            Cancel
+            {t('Cancel')}
           </button>
-          <button type="button" className={deactivate ? 'ghost danger' : 'solid'} disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Saving…' : deactivate ? 'Deactivate' : 'Reactivate'}
+          <button
+            type="button"
+            className={deactivate ? 'ghost danger' : 'solid'}
+            disabled={busy}
+            onClick={() => void confirm()}
+          >
+            {t(busy ? 'Saving…' : deactivate ? 'Deactivate' : 'Reactivate')}
           </button>
         </div>
       </div>
@@ -508,6 +643,7 @@ function DeleteDialog({
   close: () => void
   deleted: (m: Member) => void
 }) {
+  const t = useT()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function confirm() {
@@ -532,19 +668,24 @@ function DeleteDialog({
     }
   }
   return (
-    <Modal className="work-modal" title={'Delete ' + member.name + '?'} close={() => !busy && close()}>
+    <Modal
+      className="work-modal"
+      title={t('Delete {name}?', { name: member.name })}
+      close={() => !busy && close()}
+    >
       <div className="work-form">
         <p className="muted-note">
-          This permanently removes the account. Use it for an account created by mistake. Staff who have boxes,
-          collections or other records cannot be deleted. Deactivate them instead.
+          {t(
+            'This permanently removes the account. Use it for an account created by mistake. Staff who have boxes, collections or other records cannot be deleted. Deactivate them instead.',
+          )}
         </p>
         <Feedback text={error} />
         <div className="form-buttons">
           <button type="button" className="ghost" disabled={busy} onClick={close}>
-            Cancel
+            {t('Cancel')}
           </button>
           <button type="button" className="ghost danger" disabled={busy} onClick={() => void confirm()}>
-            {busy ? 'Deleting…' : 'Delete permanently'}
+            {t(busy ? 'Deleting…' : 'Delete permanently')}
           </button>
         </div>
       </div>

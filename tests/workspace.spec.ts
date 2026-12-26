@@ -38,7 +38,9 @@ test.describe('preview pages', () => {
     dialog = page.getByRole('dialog')
     await dialog.getByRole('checkbox', { name: /^Head/ }).uncheck()
     await dialog.getByRole('button', { name: 'Save changes' }).click()
-    const tariq = page.locator('.gallas-directory tbody tr', { has: page.getByRole('rowheader', { name: /Maulana Tariq/ }) })
+    const tariq = page.locator('.gallas-directory tbody tr', {
+      has: page.getByRole('rowheader', { name: /Maulana Tariq/ }),
+    })
     await expect(tariq).not.toContainText('Head')
 
     await page.getByRole('button', { name: 'Deactivate Collector A' }).click()
@@ -52,8 +54,12 @@ test.describe('preview pages', () => {
   test('team: delete only accounts without history', async ({ page }) => {
     await page.goto('/team?preview=1')
     await expect(page.getByRole('button', { name: 'Delete Kaif Chandiwala' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Delete Collector A' }).click()
     let dialog = page.getByRole('dialog')
+    // The sample rows are in the first HTML, so a click can come before the page reacts to it.
+    await expect(async () => {
+      await page.getByRole('button', { name: 'Delete Collector A' }).click({ timeout: 2000 })
+      await expect(dialog).toBeVisible({ timeout: 1000 })
+    }).toPass()
     await dialog.getByRole('button', { name: 'Delete permanently' }).click()
     await expect(dialog.getByRole('alert')).toContainText('Deactivate the account instead')
     await dialog.getByRole('button', { name: 'Cancel' }).click()
@@ -85,7 +91,8 @@ test.describe('preview pages', () => {
   })
 
   test('every dashboard quick action opens its workflow', async ({ page }) => {
-    const shortcut = (name: string) => page.locator('.shortcuts').getByRole('button', { name, exact: true })
+    const shortcut = (name: string) =>
+      page.locator('.shortcuts').getByRole('button', { name, exact: true })
     await page.goto('/?preview=1')
     for (const name of ['Add Donor', 'Add Galla', 'Record Collection'])
       await expect(shortcut(name)).toBeEnabled()
@@ -104,7 +111,6 @@ test.describe('preview pages', () => {
     await page.goto('/?preview=1')
     await shortcut('Record Collection').click()
     await expect(page.getByRole('heading', { name: /Count Sadka boxes/i })).toBeVisible()
-
   })
 
   test('new pages fit a phone screen', async ({ page }) => {
@@ -112,7 +118,9 @@ test.describe('preview pages', () => {
     for (const path of ['/team', '/profile']) {
       await page.goto(path + '?preview=1')
       await expect(page.locator('main.work-page')).toBeVisible()
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      ).toBeLessThanOrEqual(0)
     }
   })
 })
@@ -137,7 +145,9 @@ test.describe('role-based access on a live backend', () => {
   test.describe.configure({ mode: 'serial' })
   test.beforeEach(({ baseURL }) => {
     test.skip(
-      !account('ADMIN').mobile || !account('COLLECTOR').mobile || !baseURL?.startsWith('http://127.0.0.1:'),
+      !account('ADMIN').mobile ||
+        !account('COLLECTOR').mobile ||
+        !baseURL?.startsWith('http://127.0.0.1:'),
       'Requires local seeded Admin and Collector accounts',
     )
   })
@@ -152,7 +162,7 @@ test.describe('role-based access on a live backend', () => {
     await page.goto('/team')
     await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible()
     await page.goto('/donors')
-    await expect(page.getByRole('heading', { name: 'Access restricted' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'No access' })).toBeVisible()
 
     await page.goto('/profile')
     await expect(page.getByText(/\+91 \d{5} \d{5}/)).toBeVisible()
@@ -164,7 +174,10 @@ test.describe('role-based access on a live backend', () => {
     await page.goto('/team')
     await expect(page.getByRole('heading', { name: 'Staff members' })).toBeVisible()
     await expect(page.locator('.gallas-directory tbody tr')).not.toHaveCount(0)
-    await page.getByRole('button', { name: /^Edit .*/ }).first().click()
+    await page
+      .getByRole('button', { name: /^Edit .*/ })
+      .first()
+      .click()
     await expect(page.getByRole('dialog').getByRole('checkbox', { name: /Administrator/ })).toBeVisible()
 
     const mobile = '98' + String(Date.now()).slice(-8)
@@ -178,7 +191,9 @@ test.describe('role-based access on a live backend', () => {
     await dialog.getByRole('button', { name: 'Generate' }).click()
     await dialog.getByRole('button', { name: 'Add staff' }).click()
     await expect(page.getByRole('status').first()).toContainText('RBAC Test Head added')
-    const added = page.locator('.gallas-directory tbody tr', { has: page.getByRole('rowheader', { name: /RBAC Test Head/ }) })
+    const added = page.locator('.gallas-directory tbody tr', {
+      has: page.getByRole('rowheader', { name: /RBAC Test Head/ }),
+    })
     await expect(added).toContainText('Head')
     await page.getByRole('button', { name: 'Deactivate RBAC Test Head' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Deactivate' }).click()

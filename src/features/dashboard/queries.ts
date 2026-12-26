@@ -39,7 +39,7 @@ const cash = z.object({
 })
 const history = z.object({ months: z.array(z.object({ month: str, totalAmount: n })) })
 const fundTypes = z.object({
-  items: z.array(z.object({ code: str, labels: z.object({ en: str.optional() }) })),
+  items: z.array(z.object({ code: str, labels: z.record(str, str.optional()) })),
 })
 
 async function optional<T>(request: Promise<T>) {
@@ -69,7 +69,7 @@ export async function loadOverview(read: Read, month: string): Promise<Dashboard
   ])
   if (d.month !== month || (today && today.month !== now)) throw Error('Unexpected period')
   if (d.month !== month || (balances && balances.month !== month)) throw Error('Unexpected period')
-  const names = new Map(types?.items.map((item) => [item.code, item.labels.en]))
+  const labels = new Map(types?.items.map((item) => [item.code, item.labels]))
   const collectors =
     balances?.summaries.map((c) => ({
       id: c.collectorId,
@@ -87,7 +87,11 @@ export async function loadOverview(read: Read, month: string): Promise<Dashboard
     issues: d.openIssues,
     outstanding: collectors?.reduce((sum, c) => sum + c.outstanding, 0) ?? null,
     unverified: balances?.items.filter((i) => i.status === 'PENDING').length ?? null,
-    funds: d.funds.map((f) => ({ ...f, name: names.get(f.code) ?? f.code })),
+    funds: d.funds.map((f) => ({
+      ...f,
+      name: labels.get(f.code)?.en ?? f.code,
+      labels: labels.get(f.code),
+    })),
     trend,
     previous: trend?.at(-2)?.totalAmount ?? null,
     collectors,

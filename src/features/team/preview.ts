@@ -1,4 +1,5 @@
 import { sampleDirectory } from '@/features/donors/preview'
+import { headAccess } from '@/lib/roles'
 import type { Member } from './actions'
 
 // Development fixtures only.
@@ -23,6 +24,8 @@ export function sampleTeam() {
     assignedGallas: boxes,
     lastLoginAt: '2026-12-23T19:15:00+05:30',
     locked: false,
+    permissions: roles[0] ? user.permissions : roles[1] ? headAccess : [],
+    outstandingCash: roles[2] && boxes ? boxes * 45 : 0,
     ...extra,
   })
   const members: Member[] = [

@@ -1,6 +1,6 @@
 # Infaq Web
 
-Staff sign-in, Dashboard and Donors for Ikhlas E Khidmat Charitable. Open `/login` for staff access, `/` for the Dashboard and `/donors` for the donor directory. Other navigation labels show the intended information architecture. They are marked unavailable until their screens are approved. Admin and Head staff can register donors. Changes to existing donors, financial entry and broadcasting remain deferred.
+Staff portal for Ikhlas E Khidmat Charitable: Dashboard, Reports, Donors, Gallas, Collections, Cash Handovers, Complaints, Announcements, Team, Settings and My Profile, in English, Hindi and Hinglish. Open `/login` for staff access. The menu and buttons follow the `permissions` of the signed-in person. It needs a backend with migration 008. See `CHANGES.md` for the changes of 26 December 2026.
 
 ## Start locally
 

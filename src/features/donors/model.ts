@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import type { Staff } from '@/features/dashboard/model'
-import { zone } from '@/lib/format'
 
 export const languages = { hi: 'Hindi', gu: 'Gujarati', ur: 'Urdu', en: 'English' }
 const language = z.enum(['hi', 'gu', 'ur', 'en'])
@@ -17,6 +16,8 @@ export const registration = z.object({
 })
 export const donorSchema = z.object({
   id: z.string(),
+  /** The number on all of this donor's boxes; none until the first box. */
+  number: z.number().nullable(),
   name: z.string(),
   mobile: z.string(),
   altMobile: z.string().nullable(),
@@ -43,18 +44,11 @@ export type Summary = {
   lifetimeTotal: number
   gallas: { id: string; displayCode: string; area: string; collectorName: string | null }[]
 }
+export type GallaType = { code: string; labels: Record<string, string | undefined> }
 export type Sample = { donors: Donor[]; summaries: Record<string, Summary>; user: Staff }
 export type Result<T> =
-  { ok: true; data: T } | { ok: false; message: string; denied?: boolean; duplicate?: boolean }
-const formatter = new Intl.DateTimeFormat('en-GB', {
-  day: '2-digit',
-  month: 'short',
-  year: 'numeric',
-  timeZone: zone,
-})
-export function joined(date: string) {
-  return formatter.format(new Date(date))
-}
+  | { ok: true; data: T }
+  | { ok: false; message: string; denied?: boolean; user?: Staff; duplicate?: boolean }
 export function formatMobile(phone: string) {
   return '+91 ' + phone.slice(0, 5) + ' ' + phone.slice(5)
 }

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { previewEnabled } from '@/features/auth/preview'
+import { permissions } from '@/lib/routes'
 import { ProfileApp } from '@/features/profile/profile-app'
 
 export const metadata = { title: 'My Profile | Ikhlas E Khidmat Charitable' }
@@ -15,6 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         name: 'Kaif Chandiwala',
         mobile: '9800000101',
         roles: { admin: true, head: false, collector: false },
+        permissions: [...permissions],
         status: 'ACTIVE' as const,
       }
     : null

@@ -213,6 +213,8 @@ i.empty {
   transition: opacity 180ms ease;
 }
 .trends {
+  /* The chart keeps its old width for a moment when the window gets narrower. */
+  overflow-x: clip;
   gap: 4px;
 }
 .trends select {

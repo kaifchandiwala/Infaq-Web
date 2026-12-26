@@ -4,14 +4,15 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, Eye, EyeOff, KeyRound, UserRound } from 'lucide-react'
 import { PortalFrame, usePortalExit } from '@/components/layout/portal'
 import { DashboardLoader } from '@/components/ui/dashboard-loader'
+import { phone } from '@/components/ui/live-page'
 import { LoadFailed } from '@/components/ui/states'
+import { LanguageChoice, useT } from '@/i18n/provider'
 import { initials } from '@/lib/format'
-import { roleGuide, strongEnough } from '@/lib/roles'
+import { accessGuide, roleGuide, strongEnough } from '@/lib/roles'
 import { changePassword, loadProfile, type Me } from './actions'
 
-const phone = (m: string) => (m.length === 10 ? '+91 ' + m.slice(0, 5) + ' ' + m.slice(5) : m)
-
 export function ProfileApp({ sample }: { sample: Me | null }) {
+  const t = useT()
   const preview = !!sample
   const { exit, logout } = usePortalExit(preview)
   const query = useQuery({
@@ -26,6 +27,7 @@ export function ProfileApp({ sample }: { sample: Me | null }) {
   if (!result.ok) return <LoadFailed message={result.message} retry={() => query.refetch()} />
   const me = result.data
   const mine = roleGuide.filter((r) => me.roles[r.key])
+  const access = accessGuide.filter((a) => me.permissions.includes(a.key))
 
   return (
     <PortalFrame user={me} preview={preview} logout={logout}>
@@ -33,7 +35,7 @@ export function ProfileApp({ sample }: { sample: Me | null }) {
         <div className="split-grid">
           <section className="card" aria-labelledby="profile-title">
             <h2 id="profile-title">
-              <UserRound /> Account
+              <UserRound /> {t('Account')}
             </h2>
             <div className="profile-head">
               <b aria-hidden="true">{initials(me.name)}</b>
@@ -42,7 +44,7 @@ export function ProfileApp({ sample }: { sample: Me | null }) {
                 <div className="pills">
                   {mine.map((r) => (
                     <span key={r.key} className="pill" data-tone="good">
-                      {r.name}
+                      {t(r.name)}
                     </span>
                   ))}
                 </div>
@@ -50,30 +52,37 @@ export function ProfileApp({ sample }: { sample: Me | null }) {
             </div>
             <dl className="detail-list">
               <div>
-                <dt>Mobile number</dt>
+                <dt>{t('Mobile number')}</dt>
                 <dd>{phone(me.mobile)}</dd>
               </div>
               <div>
-                <dt>Status</dt>
-                <dd>Active</dd>
+                <dt>{t('Status')}</dt>
+                <dd>{t('Active')}</dd>
+              </div>
+              <div>
+                <dt>{t('Language')}</dt>
+                <dd>
+                  <LanguageChoice />
+                </dd>
               </div>
             </dl>
             <p className="muted-note">
-              Only an Administrator can change your name, mobile number or roles.
+              {t('Only an Administrator can change your name, roles or access.')}
             </p>
-            {mine.map((r) => (
-              <div key={r.key}>
-                <h3 className="muted-note">As {r.name} you can:</h3>
-                <ul className="can-list">
-                  {r.can.map((c) => (
-                    <li key={c}>
-                      <Check aria-hidden="true" />
-                      {c}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
+            <div>
+              <h3 className="muted-note">{t('You can:')}</h3>
+              <ul className="can-list">
+                {[
+                  ...(me.roles.collector ? roleGuide[2].can.slice(access.length ? 1 : 0) : []),
+                  ...access.map((a) => a.name),
+                ].map((text) => (
+                  <li key={text}>
+                    <Check aria-hidden="true" />
+                    {t(text)}
+                  </li>
+                ))}
+              </ul>
+            </div>
           </section>
           <PasswordCard preview={preview} />
         </div>
@@ -83,6 +92,7 @@ export function ProfileApp({ sample }: { sample: Me | null }) {
 }
 
 function PasswordCard({ preview }: { preview: boolean }) {
+  const t = useT()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -95,12 +105,15 @@ function PasswordCard({ preview }: { preview: boolean }) {
     if (!current) return setMessage({ good: false, text: 'Enter your current password.' })
     if (!strongEnough(next))
       return setMessage({ good: false, text: 'Use at least 10 characters with letters and numbers.' })
-    if (next === current) return setMessage({ good: false, text: 'Choose a password different from the current one.' })
+    if (next === current)
+      return setMessage({ good: false, text: 'Choose a password different from the current one.' })
     if (next !== confirm) return setMessage({ good: false, text: 'The new passwords do not match.' })
     setBusy(true)
     setMessage(null)
     try {
-      const result = preview ? { ok: true as const } : await changePassword({ currentPassword: current, newPassword: next })
+      const result = preview
+        ? { ok: true as const }
+        : await changePassword({ currentPassword: current, newPassword: next })
       if (result.ok) {
         setCurrent('')
         setNext('')
@@ -113,7 +126,10 @@ function PasswordCard({ preview }: { preview: boolean }) {
         })
       } else setMessage({ good: false, text: result.message })
     } catch {
-      setMessage({ good: false, text: 'Could not confirm the change. Try signing in with your new password.' })
+      setMessage({
+        good: false,
+        text: 'Could not confirm the change. Try signing in with your new password.',
+      })
     } finally {
       setBusy(false)
     }
@@ -123,11 +139,11 @@ function PasswordCard({ preview }: { preview: boolean }) {
   return (
     <section className="card" aria-labelledby="password-title">
       <h2 id="password-title">
-        <KeyRound /> Change password
+        <KeyRound /> {t('Change password')}
       </h2>
       <form className="work-form" onSubmit={submit}>
         <label>
-          Current password
+          {t('Current password')}
           <input
             type={type}
             autoComplete="current-password"
@@ -137,7 +153,7 @@ function PasswordCard({ preview }: { preview: boolean }) {
           />
         </label>
         <label>
-          New password <small>At least 10 characters, with letters and numbers</small>
+          {t('New password')} <small>{t('At least 10 characters, with letters and numbers')}</small>
           <input
             type={type}
             autoComplete="new-password"
@@ -147,7 +163,7 @@ function PasswordCard({ preview }: { preview: boolean }) {
           />
         </label>
         <label>
-          Confirm new password
+          {t('Confirm new password')}
           <input
             type={type}
             autoComplete="new-password"
@@ -158,16 +174,20 @@ function PasswordCard({ preview }: { preview: boolean }) {
         </label>
         <button type="button" className="link-btn" onClick={() => setShow(!show)}>
           {show ? <EyeOff size={14} className="inline" /> : <Eye size={14} className="inline" />}{' '}
-          {show ? 'Hide passwords' : 'Show passwords'}
+          {t(show ? 'Hide passwords' : 'Show passwords')}
         </button>
         {message && (
-          <p className="feedback" data-tone={message.good ? 'good' : undefined} role={message.good ? 'status' : 'alert'}>
-            {message.text}
+          <p
+            className="feedback"
+            data-tone={message.good ? 'good' : undefined}
+            role={message.good ? 'status' : 'alert'}
+          >
+            {t.message(message.text)}
           </p>
         )}
         <div className="form-buttons">
           <button className="solid" disabled={busy}>
-            {busy ? 'Saving…' : 'Change password'}
+            {t(busy ? 'Saving…' : 'Change password')}
           </button>
         </div>
       </form>

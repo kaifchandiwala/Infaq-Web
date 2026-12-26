@@ -1,3 +1,4 @@
+import { permissions } from '@/lib/routes'
 import type { Sample, Donor, Summary } from './model'
 
 // Development fixtures only. Edits to these examples live in the open tab.
@@ -37,13 +38,14 @@ export function sampleDirectory(): Sample {
       lifetimeTotal: count || inactive ? 13500 + i * 250 : 0,
       gallas: Array.from({ length: count }, (_, j) => ({
         id: id + '-' + j,
-        displayCode: 67 + i * 3 + '/' + (i === 0 ? 'SHOP' : ['HOME', 'SHOP', 'OFFICE'][j]),
+        displayCode: 67 + i * 3 + 'ABC'[j],
         area: ['Kalipul', 'Chowk Bazaar', 'Rander', 'Adajan'][(i + j) % 4],
         collectorName: ['Collector A', 'Collector B', 'Collector C'][i % 3],
       })),
     }
     return {
       id,
+      number: count ? 67 + i * 3 : null,
       name,
       mobile: String(9800000137 + i * 3382917),
       altMobile: i % 3 === 1 ? String(8800000234 + i * 2351) : null,
@@ -62,6 +64,7 @@ export function sampleDirectory(): Sample {
       id: 'preview',
       name: 'Kaif Chandiwala',
       roles: { admin: true, head: false, collector: false },
+      permissions: [...permissions],
     },
   }
 }

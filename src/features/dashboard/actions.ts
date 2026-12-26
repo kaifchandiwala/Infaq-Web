@@ -24,7 +24,7 @@ export async function trendReport(input: unknown) {
   try {
     const auth = await session()
     if (!auth) return endSession('expired')
-    if (auth.user.id !== userId || !supervisor(auth.user)) return endSession('forbidden')
+    if (auth.user.id !== userId || !supervisor(auth.user)) return null
     return await loadTrend(auth.read, from, to)
   } catch (e) {
     if (status(e) === 401) return endSession('expired')
@@ -45,9 +45,7 @@ export async function dashboard(input: unknown): Promise<View> {
     if (!auth) return endSession('expired')
     const { user, read } = auth
     if (supervisor(user)) return { kind: 'overview', user, data: await loadOverview(read, month) }
-    if (user.roles.collector)
-      return { kind: 'personal', user, data: await loadPersonal(read, user, month) }
-    return endSession('forbidden')
+    return { kind: 'personal', user, data: await loadPersonal(read, user, month) }
   } catch (e) {
     if (status(e) === 401) return endSession('expired')
     if (status(e) === 403) return endSession('forbidden')

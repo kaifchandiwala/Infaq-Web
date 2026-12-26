@@ -151,7 +151,7 @@ test('four KPIs, collector balances, sidebar counts and four shortcuts', async (
   await expect(page.locator('.reconciliation thead th')).toHaveText([
     'Collector',
     'Collected',
-    'Cash Received',
+    'Received',
     'Outstanding',
   ])
   await expect(page.locator('.reconciliation tbody tr')).toHaveCount(4)
@@ -179,7 +179,7 @@ test('four KPIs, collector balances, sidebar counts and four shortcuts', async (
 test('period, totals, reconciliation and empty states', async ({ page }) => {
   await expect(page.locator('.stats strong').first()).toHaveText('₹1,48,500')
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '80')
-  await expect(page.locator('.breakdown span')).toHaveText(['collected', 'empty', 'pending'])
+  await expect(page.locator('.breakdown span')).toHaveText(['Collected', 'Empty', 'Pending'])
   await expect(page.locator('.breakdown b')).toHaveText(['360', '40', '80'])
   await expect(page.locator('.legend strong')).toHaveText(['₹65,000', '₹45,000', '₹38,500'])
   await page.getByRole('button', { name: 'December 2026' }).click()
@@ -198,14 +198,14 @@ test('filters, search, details, theme and navigation', async ({ page }) => {
   await page.getByLabel('From', { exact: true }).fill('2026-09')
   await page.getByText('Apply range').click()
   await expect(page.locator('.plot li')).toHaveCount(4)
-  await expect(page.getByLabel('Edit custom range')).toHaveText('2026-09 to 2026-12')
+  await expect(page.getByLabel('Edit custom range')).toHaveText(/^Sept? – Dec$/)
   await page.getByLabel('Search dashboard').click()
   await page.getByRole('searchbox').fill('Zakat')
   await page.getByRole('button', { name: /Zakat/ }).click()
   await expect(page.getByRole('dialog')).toContainText('₹65,000')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: /Collector A/ }).click()
-  await expect(page.getByRole('dialog')).toContainText('Awaiting verification')
+  await expect(page.getByRole('dialog')).toContainText('Waiting')
   await expect(page.getByRole('dialog')).toContainText('₹10,000')
   await page.keyboard.press('Escape')
   await page.getByLabel('Operational alerts').click()
